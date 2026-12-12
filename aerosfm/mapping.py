@@ -14,18 +14,19 @@ def _largest(models):
     return max(models.values(), key=lambda r: (r.num_reg_images(), r.num_points3D()))
 
 
-def run_global(db_path, image_dir, out_dir, seed=0):
+def run_global(db_path, image_dir, out_dir, seed=0, refine_focal_length=True):
     out = pathlib.Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     db_copy = out / "database.db"          # the global mapper recalibrates in place
     shutil.copy(db_path, db_copy)
     opts = pycolmap.GlobalPipelineOptions()
     opts.random_seed = seed
+    opts.mapper.bundle_adjustment.refine_focal_length = refine_focal_length
     return _largest(pycolmap.global_mapping(db_copy, image_dir, out, opts))
 
 
 def run_incremental(db_path, image_dir, out_dir, use_priors=False, seed=0,
-                    refine_principal_point=False):
+                    refine_principal_point=False, refine_focal_length=True):
     out = pathlib.Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     opts = pycolmap.IncrementalPipelineOptions()
@@ -33,6 +34,7 @@ def run_incremental(db_path, image_dir, out_dir, use_priors=False, seed=0,
     opts.use_prior_position = use_priors
     opts.use_robust_loss_on_prior_position = use_priors
     opts.ba_refine_principal_point = refine_principal_point
+    opts.ba_refine_focal_length = refine_focal_length
     return _largest(pycolmap.incremental_mapping(db_path, image_dir, out, opts))
 
 
@@ -75,11 +77,12 @@ def write_pose_priors(db_path, priors, sigma):
 
 
 def bundle_adjust(rec, db_path=None, priors_used=False, max_iterations=50,
-                  refine_principal_point=False):
+                  refine_principal_point=False, refine_focal_length=True):
     """Joint refinement of cameras and points, optionally anchored to GPS."""
     options = pycolmap.BundleAdjustmentOptions()
     options.print_summary = False
     options.refine_principal_point = refine_principal_point
+    options.refine_focal_length = refine_focal_length
     options.ceres.loss_function_type = pycolmap.LossFunctionType.SOFT_L1
     options.ceres.solver_options.max_num_iterations = max_iterations
     config = pycolmap.BundleAdjustmentConfig()
@@ -131,6 +134,29 @@ def heading_spread(rec):
     return 1.0 - float(np.linalg.norm(np.mean(x, axis=0)))
 
 
+def tilt_spread(rec):
+    """RMS angle in degrees between the optical axes and their mean.
+
+    Near zero means a perfectly straight down (or one direction) flight, where
+    focal length and depth trade off exactly: images cannot tell them apart."""
+    z = np.array([rec.image(i).cam_from_world().rotation.matrix()[2]
+                  for i in rec.reg_image_ids()])
+    mean = z.mean(axis=0)
+    mean /= np.linalg.norm(mean)
+    return float(np.degrees(np.sqrt(np.mean(np.arccos(np.clip(z @ mean, -1, 1)) ** 2))))
+
+
+def set_focal_length(db_path, focal_px):
+    """Store a known focal length (full resolution pixels) as the camera prior."""
+    with pycolmap.Database.open(db_path) as db:
+        for cam in db.read_all_cameras():
+            params = np.array(cam.params)
+            params[list(cam.focal_length_idxs())] = focal_px
+            cam.params = params
+            cam.has_prior_focal_length = True
+            db.update_camera(cam)
+
+
 def intrinsics(rec):
     """(focal, cx, cy) in pixels of the (single) camera."""
     K = np.array(next(iter(rec.cameras.values())).calibration_matrix())
@@ -159,7 +185,8 @@ def triangulate_again(rec, db_path, image_dir, out_dir, seed=0):
 
 
 def refine(rec, db_path, image_dir, work_dir, priors=None, rounds=3, retriangulate=True,
-           refine_principal_point=False, seed=0, tolerance=0.002, filter_px=4.0):
+           refine_principal_point=False, seed=0, tolerance=0.002, filter_px=4.0,
+           refine_focal_length=True):
     """Triangulate, bundle adjust and filter until the camera stops changing.
 
     priors (name -> ENU) anchors the adjustment to GPS. Returns (rec, history);
@@ -174,10 +201,12 @@ def refine(rec, db_path, image_dir, work_dir, priors=None, rounds=3, retriangula
                 georeference(rec, priors)
         # A tight threshold would mostly discard image corners, the observations
         # that constrain lens distortion, so stay at COLMAP's 4 pixels.
-        bundle_adjust(rec, db_path, bool(priors), refine_principal_point=refine_principal_point)
+        adjust = dict(refine_principal_point=refine_principal_point,
+                      refine_focal_length=refine_focal_length)
+        bundle_adjust(rec, db_path, bool(priors), **adjust)
         removed = filter_observations(rec, filter_px)
         rec.update_point_3d_errors()
-        bundle_adjust(rec, db_path, bool(priors), refine_principal_point=refine_principal_point)
+        bundle_adjust(rec, db_path, bool(priors), **adjust)
         state = intrinsics(rec)
         history.append({"observations": rec.compute_num_observations(),
                         "reprojection_px": rec.compute_mean_reprojection_error(),

@@ -24,6 +24,8 @@ class Config:
     mapper: str = "incremental"          # or "global" (faster, less accurate)
     self_calibrate: bool = True          # also solve for the optical centre
     min_heading_spread: float = 0.3      # below this it is not observable
+    focal_px: float = None               # known focal length, if any
+    min_tilt_spread: float = 1.5         # degrees; below, focal is not observable
     gps_bundle_adjustment: bool = True
     refine_rounds: int = 2               # 0 skips the final adjustment
     retriangulate: bool = False          # rebuild all points before each round
@@ -47,22 +49,24 @@ def choose_pairs(names, priors, cfg, image_dir=None):
     return chosen
 
 
-def _map(db, image_dir, work, cfg, log):
+def _map(db, image_dir, work, cfg, log, refine_focal=True):
     """Initial model. Returns (rec, whether the optical centre is being solved).
 
     A centred optical axis is only a guess, and a wrong one bends the model. It
     can be solved for when the images are turned different ways (opposing flight
     lines, orbits); otherwise it trades off against camera tilt."""
     if cfg.mapper == "global":
-        rec = mapping.run_global(db, image_dir, work / "global", cfg.seed)
+        rec = mapping.run_global(db, image_dir, work / "global", cfg.seed, refine_focal)
         if rec is None:
             return None, False
         spread = mapping.heading_spread(rec)
         return rec, bool(cfg.self_calibrate and spread > cfg.min_heading_spread)
     if cfg.mapper != "incremental":
         raise ValueError(f"unknown mapper: {cfg.mapper}")
-    rec = mapping.run_incremental(db, image_dir, work / "incremental", seed=cfg.seed,
-                                  refine_principal_point=cfg.self_calibrate)
+    name = "incremental" if refine_focal else "incremental_focal"
+    rec = mapping.run_incremental(db, image_dir, work / name, seed=cfg.seed,
+                                  refine_principal_point=cfg.self_calibrate,
+                                  refine_focal_length=refine_focal)
     if rec is None or not cfg.self_calibrate:
         return rec, False
     spread = mapping.heading_spread(rec)
@@ -70,14 +74,15 @@ def _map(db, image_dir, work, cfg, log):
         return rec, True
     log(f"[mapping] optical centre not observable (heading spread {spread:.2f}), "
         "mapping again with it fixed")
-    return mapping.run_incremental(db, image_dir, work / "incremental_fixed", seed=cfg.seed), False
+    return mapping.run_incremental(db, image_dir, work / f"{name}_fixed", seed=cfg.seed,
+                                   refine_focal_length=refine_focal), False
 
 
-def _refine(rec, db, image_dir, work, anchor, free_centre, cfg, log):
+def _refine(rec, db, image_dir, work, anchor, free_centre, refine_focal, cfg, log):
     """Final adjustment, anchored to GPS when anchor is given."""
     before = copy.deepcopy(rec)
     kwargs = dict(priors=anchor, rounds=cfg.refine_rounds, retriangulate=cfg.retriangulate,
-                  seed=cfg.seed)
+                  seed=cfg.seed, refine_focal_length=refine_focal)
     out, history = mapping.refine(rec, db, image_dir, work / "refine",
                                   refine_principal_point=free_centre, **kwargs)
     if free_centre and not mapping.plausible_intrinsics(out):
@@ -94,7 +99,8 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
     priors = dict(priors or {})
     work = pathlib.Path(work_dir)
     if work.exists():
-        for stale in ("global", "incremental", "incremental_fixed", "refine", "refine_fixed",
+        for stale in ("global", "incremental", "incremental_fixed", "incremental_focal",
+                      "incremental_focal_fixed", "refine", "refine_fixed",
                       "sparse", "database.db"):
             p = work / stale
             if p.is_dir():
@@ -113,11 +119,27 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
                                  report["timings"])
     if priors:
         mapping.write_pose_priors(db, priors, cfg.gps_sigma)
+    if cfg.focal_px:
+        mapping.set_focal_length(db, cfg.focal_px)
 
     start = time.time()
     rec, free_centre = _map(db, image_dir, work, cfg, log)
     if rec is None:
         raise RuntimeError("reconstruction failed: no model could be built")
+    refine_focal = True
+    report["warnings"] = []
+    report["tilt_spread_deg"] = mapping.tilt_spread(rec)
+    if report["tilt_spread_deg"] < cfg.min_tilt_spread:
+        if cfg.focal_px:
+            log("[mapping] camera always points the same way: holding the given focal length")
+            refine_focal = False
+            rec, free_centre = _map(db, image_dir, work, cfg, log, refine_focal)
+        else:
+            report["warnings"].append(
+                "focal length cannot be recovered from a flight whose camera always points "
+                "the same way; heights may be scaled wrongly. Pass the focal length "
+                "(--hfov) or tilt the camera in part of the flight.")
+            log("[warning] " + report["warnings"][-1])
     report["mapper"] = cfg.mapper
     report["timings"]["mapping"] = time.time() - start
 
@@ -127,12 +149,13 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
     anchor = priors if georeferenced and cfg.gps_bundle_adjustment else None
     if cfg.refine_rounds:
         rec, report["refinement"], free_centre = _refine(
-            rec, db, image_dir, work, anchor, free_centre, cfg, log)
+            rec, db, image_dir, work, anchor, free_centre, refine_focal, cfg, log)
     if cfg.subpixel:
         moved, tried = subpixel.refine_tracks(rec, image_dir)
         report["subpixel"] = {"moved": moved, "tried": tried}
         rec, _ = mapping.refine(rec, db, image_dir, work / "refine", priors=anchor, rounds=1,
-                                retriangulate=False, refine_principal_point=free_centre)
+                                retriangulate=False, refine_principal_point=free_centre,
+                                refine_focal_length=refine_focal)
     if georeferenced and anchor is None:
         mapping.georeference(rec, priors)
     report["principal_point_refined"] = free_centre

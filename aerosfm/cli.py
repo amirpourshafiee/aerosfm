@@ -45,6 +45,17 @@ def to_enu(geo):
     return {n: geodesy.geodetic_to_enu(*p, origin) for n, p in geo.items()}, origin
 
 
+def focal_from_hfov(image_path, hfov_deg):
+    """Focal length in pixels from the horizontal field of view."""
+    from PIL import Image
+
+    if not 1 <= hfov_deg <= 170:
+        raise ValueError(f"field of view out of range: {hfov_deg}")
+    with Image.open(image_path) as im:
+        width = im.width
+    return width / 2 / np.tan(np.radians(hfov_deg) / 2)
+
+
 def build_parser():
     ap = argparse.ArgumentParser(prog="aerosfm", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -57,6 +68,9 @@ def build_parser():
     ap.add_argument("--gps-sigma", type=float, nargs=2, default=(2.0, 4.0),
                     metavar=("HORIZ", "VERT"), help="GPS accuracy in meters (RTK: 0.03 0.05)")
     ap.add_argument("--max-image-size", type=int, default=1600)
+    ap.add_argument("--hfov", type=float,
+                    help="horizontal field of view in degrees, if known (from the drone's "
+                         "specification); essential for straight down flights")
     ap.add_argument("--learned", action="store_true",
                     help="add ALIKED + LightGlue matches (needs the 'learned' extra)")
     ap.add_argument("--mapper", choices=("incremental", "global"), default="incremental")
@@ -66,7 +80,7 @@ def build_parser():
     ap.add_argument("--dense", action="store_true", help="dense cloud, DSM and orthophoto")
     ap.add_argument("--dense-size", type=int, default=800)
     ap.add_argument("--depth-prior", action="store_true",
-                    help="seed dense stereo with Depth Anything V2")
+                    help="seed dense stereo with Depth Anything V2 (no measured gain)")
     return ap
 
 
@@ -84,6 +98,8 @@ def main(argv=None):
         print("[warn] no GPS: the model will have arbitrary scale and orientation")
     cfg = pipeline.Config(max_image_size=args.max_image_size, gps_sigma=tuple(args.gps_sigma),
                           mapper=args.mapper, subpixel=args.subpixel)
+    if args.hfov:
+        cfg.focal_px = focal_from_hfov(image_dir / names[0], args.hfov)
     if args.learned:
         cfg.detectors = ("sift", "aliked")
     rec, report = pipeline.reconstruct(image_dir, names, args.out / "sfm", priors, cfg,
