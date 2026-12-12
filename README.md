@@ -14,6 +14,14 @@ SfM below means structure from motion, GPS means Global Positioning System.
   tuned that way (also 89.7), aerosfm is **tied in accuracy, not better**. It
   takes 36 to 38 percent less time, has those options on by default, guards
   against a degenerate flight, and produces map products.
+- **The drone's laser scanner agrees that stock COLMAP is wrong**: its ground is
+  9 to 26 percent too far away. aerosfm is within 1.7 percent on the worst scene
+  and within 0.4 percent on the other two.
+- **The weak point is focal length on straight down flights.** Reusing a camera
+  calibration from another flight removes most of that error
+  ([below](#reuse-a-camera-calibration)).
+- **Do not read too much into small score differences.** The reference poses
+  share some of the same weaknesses ([below](#check-against-the-laser-scanner)).
 - This is **not** a claim against large GPU (graphics processing unit) models
   such as LoopMap, GluMap or VidMap. See [DESIGN.md](DESIGN.md).
 
@@ -50,23 +58,124 @@ Read these with care:
 - The GPS given to the methods is the flight log degraded to consumer quality.
 - Each number is a single run. Differences under about 1 point are ties.
 - 80 image subsets of three scenes from one drone and camera is a narrow test.
+- The checks further down were done afterwards on all three scenes, so none of
+  them is an untouched test scene any more.
+
+### Check against the laser scanner
+
+The reference poses come from software, so they can be wrong too. The drone also
+carried a LiDAR (Light Detection And Ranging) scanner, which gives a second,
+separate opinion. `benchmarks/lidar_pose_check.py` measures two things:
+
+- **Same / turned**: move one image's laser scan into another image using only
+  the camera poses being tested, then take the median distance to that image's
+  own scan. "Turned" pairs are images taken flying the other way. Lower is better.
+- **Depth**: depth of the reconstructed points divided by laser depth at the same
+  pixel. 1.000 is perfect.
+
+| Scene | Solution | Same | Turned | Depth |
+|---|---|---|---|---|
+| AMtown01 | reference | 0.172 m | 0.311 m | |
+| | aerosfm | 0.174 m | 0.301 m | 1.017 |
+| | COLMAP tuned | 0.174 m | 0.298 m | 1.023 |
+| | COLMAP stock | 0.323 m | 0.646 m | 1.183 |
+| HKisland01 | reference | 0.178 m | 0.271 m | |
+| | aerosfm | 0.204 m | 0.389 m | 1.003 |
+| | COLMAP tuned | 0.205 m | 0.383 m | 1.003 |
+| | COLMAP stock | 0.426 m | 0.955 m | 1.260 |
+| AMvalley01 | reference | 0.318 m | 0.314 m | |
+| | aerosfm | 0.376 m | 0.408 m | 1.000 |
+| | COLMAP tuned | 0.374 m | 0.406 m | 1.000 |
+| | COLMAP stock | 0.892 m | 2.128 m | 1.086 |
+
+Limits of this check: tilting the reference by 0.3 degrees on purpose changes the
+"turned" number only a little, so smaller differences are invisible to it. It
+cannot see some errors at all (sliding sideways over flat ground), and it relies
+on the published scanner to camera calibration.
+
+### Camera model and GPS sensitivity
+
+AUC@5 when the lens model gets two extra (tangential) terms, and with accurate
+(RTK, Real Time Kinematic) GPS. Reproduce with
+`benchmarks/camera_sensitivity.py`.
+
+| Scene | Default | + tangential | Default, RTK | + tangential, RTK |
+|---|---|---|---|---|
+| AMtown01 | 93.3 | **38.3** | 92.2 | 94.2 |
+| HKisland01 | 91.2 | 79.6 | 91.7 | 82.5 |
+| AMvalley01 | 88.1 | 88.5 | 88.2 | 88.9 |
+
+- On AMtown01 the extra terms really break the model: the laser check gets
+  clearly worse (0.28 m same, 0.47 m turned).
+- On HKisland01 the score drops by 12 points, yet the laser check rates that
+  solution **as good as the reference** (0.184 m and 0.262 m), and better than
+  the default (0.204 m and 0.389 m). There the reference score is not a reliable
+  way to rank the two.
+- The RTK columns use the same accurate GPS that positions are scored against, so
+  they are partly circular.
+
+So keep the default lens model unless you have a reason and a way to check it.
+
+### Multiview subpixel refinement
+
+Can a point's pixel position be computed more exactly by using all the views that
+see it? `aerosfm/multiview.py` aligns each observation to the best view of that
+point with patch warping, and searches for the point in further views where the
+geometry says it should appear. Result, from the same starting model
+(`benchmarks/multiview_ablation.py`):
+
+| Scene | Change | Pixel error | Track length | AUC@5 |
+|---|---|---|---|---|
+| AMtown01 | none | 0.752 | 4.07 | 93.2 |
+| | align + extend, camera held | 0.701 | 5.02 | 93.2 |
+| HKisland01 | none | 0.708 | 5.45 | 91.1 |
+| | align + extend, camera held | 0.680 | 6.35 | 91.2 |
+| AMvalley01 | none | 0.740 | 8.01 | 88.1 |
+| | align + extend, camera held | 0.697 | 9.27 | 88.2 |
+
+**It lowers the pixel error and does nothing for the camera poses**, so it is
+not part of the pipeline. With the camera left free, the extra points moved
+the focal length on AMtown01 the wrong way (AUC@5 93.2 to 88.7, depth 1.017 to
+1.027). Matching each view to an averaged patch instead of one view added nothing.
 
 ### Dense reconstruction against LiDAR
 
-AMtown01, all 80 views at 640 pixels, against the drone's LiDAR (Light Detection
-And Ranging) scanner, at a median range of 77 m:
+AMtown01, all 80 views at 640 pixels, median range 77 m. "Reused" holds the
+camera calibrated on HKisland01, a different flight.
 
-| Measure | Value |
-|---|---|
-| Points | 4.7 million |
-| Time | 12 minutes |
-| LiDAR pixels that got a checked depth | 73% |
-| Median depth error, after removing the overall scale offset | 0.33 m |
-| Within 1% / 3% of LiDAR, same basis | 74% / 90% |
-| Overall depth scale offset | +1.6% (about 1.2 m) |
+| Measure | Self calibrated | Reused calibration |
+|---|---|---|
+| Points | 4.7 million | 4.7 million |
+| LiDAR pixels that got a checked depth | 73% | 73% |
+| Overall depth scale offset | +1.6% (about 1.2 m) | +0.05% |
+| Median depth error | 1.21 m | **0.32 m** |
+| Median depth error after removing the scale offset | 0.33 m | 0.31 m |
+| Within 1% / 3% of LiDAR, offset removed | 74% / 90% | 74% / 90% |
 
-The scale offset is real error, not something to ignore. Focal length is only
-weakly determined by a near straight down flight.
+The dense step took 12 minutes on an idle 2 core machine.
+
+### Reuse a camera calibration
+
+A near straight down flight cannot pin down focal length well. Every run writes
+`sfm/camera.json`; pass it to the next flight with `--camera` to hold it fixed.
+Full pipeline runs, self calibrated first, reused second:
+
+| Flight (camera from) | Depth vs laser | AUC@5 vs reference | ATE vs reference |
+|---|---|---|---|
+| AMtown01 (HKisland01) | 1.017 → **1.001** | 93.3 → 85.6 | 0.33 → 0.39 m |
+| HKisland01 (AMvalley01) | 1.003 → 1.003 | 91.2 → 91.5 | 0.22 → 0.24 m |
+| AMvalley01 (HKisland01) | 1.000 → 1.001 | 88.1 → 87.8 | 0.18 → 0.25 m |
+
+On AMtown01 the depth gets much better while the score against the reference gets
+worse. The reference lists a focal length near 1470 pixels for every scene, so it
+rewards the long focal length. The laser is the better judge of scale.
+
+Rules for using it:
+
+- Same camera, same lens setting, same image size. The size is checked.
+- Calibrate on a flight with lines flown in different directions, and **check it**:
+  a single self calibration can be wrong (AMtown01 was) with no warning. Compare
+  two or three flights and take the value they agree on.
 
 ## Install
 
@@ -92,6 +201,7 @@ aerosfm photos/ --out result/ --dense
 | Option | Meaning |
 |---|---|
 | `--hfov` | Horizontal field of view in degrees. **Give it if you know it.** |
+| `--camera` | Hold a calibration from an earlier run (`sfm/camera.json`) |
 | `--gps-sigma H V` | GPS accuracy in meters. For RTK (Real Time Kinematic): `0.03 0.05` |
 | `--dense` | Dense cloud, DSM and orthophoto in `result/map/` |
 | `--undistort` | Pinhole images and poses, the input for 3D Gaussian Splatting |
@@ -100,8 +210,9 @@ aerosfm photos/ --out result/ --dense
 | `--subpixel` | Align keypoint patches (did not help on the test data) |
 | `--depth-prior` | Seed dense stereo with Depth Anything V2 (no measured gain) |
 
-Outputs: `result/sfm/sparse/` (COLMAP model), `result/sfm/report.json` (timings,
-warnings, whether the optical centre was solved), `result/map/`.
+Outputs: `result/sfm/sparse/` (COLMAP model), `result/sfm/camera.json` (solved
+camera), `result/sfm/report.json` (timings, warnings, whether the optical centre
+was solved), `result/map/`.
 
 Try it with no drone:
 
@@ -132,13 +243,17 @@ compares the dense cloud with the true surfaces.
 python benchmarks/fetch_data.py AMtown01 HKisland01 AMvalley01 --out data/
 python benchmarks/run_benchmark.py data/AMtown01 --out runs/AMtown01
 python benchmarks/eval_dense.py data/AMtown01 runs/AMtown01/aerosfm/sparse --out runs/dense
+# accuracy checks against the laser scanner, after the runs above
+python benchmarks/camera_sensitivity.py data/AMtown01 runs/AMtown01
+python benchmarks/lidar_pose_check.py data/AMtown01 runs/AMtown01
+python benchmarks/multiview_ablation.py data/AMtown01 runs/AMtown01
 ```
 
 ## Tests
 
 ```bash
 pytest -m "not slow"     # seconds
-pytest                   # includes end to end reconstructions, several minutes
+pytest                   # includes end to end reconstructions, 15 to 25 minutes on 2 cores
 ```
 
 The tests render small scenes with exact camera and surface ground truth, so
@@ -158,6 +273,8 @@ assert cx == pytest.approx(true_cx, abs=5)     # pixels
   model by half a meter. Use RTK or ground control points for survey work.
 - No rolling shutter model. Fast flight with a rolling shutter camera will bend.
 - One camera per run.
+- On a single straight down flight the focal length can be off by about 2 percent,
+  and heights with it, without a warning. See `--camera`.
 - Dense stereo runs on the CPU. Bright, textureless roofs come out with holes.
 - Tested on 80 image subsets. Nothing here has been tried on thousands of images.
 

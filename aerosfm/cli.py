@@ -71,6 +71,9 @@ def build_parser():
     ap.add_argument("--hfov", type=float,
                     help="horizontal field of view in degrees, if known (from the drone's "
                          "specification); essential for straight down flights")
+    ap.add_argument("--camera", type=pathlib.Path, metavar="CAMERA_JSON",
+                    help="calibration to hold fixed: the sfm/camera.json of an earlier "
+                         "flight with the same camera and resolution")
     ap.add_argument("--learned", action="store_true",
                     help="add ALIKED + LightGlue matches (needs the 'learned' extra)")
     ap.add_argument("--mapper", choices=("incremental", "global"), default="incremental")
@@ -100,6 +103,16 @@ def main(argv=None):
                           mapper=args.mapper, subpixel=args.subpixel)
     if args.hfov:
         cfg.focal_px = focal_from_hfov(image_dir / names[0], args.hfov)
+    if args.camera:
+        if args.mapper != "incremental":
+            print("error: --camera needs the incremental mapper", file=sys.stderr)
+            return 2
+        try:
+            cfg.camera_model, cfg.camera_params = pipeline.load_camera(args.camera,
+                                                                       image_dir / names[0])
+        except (OSError, ValueError, KeyError) as exc:
+            print(f"error: cannot use {args.camera}: {exc}", file=sys.stderr)
+            return 2
     if args.learned:
         cfg.detectors = ("sift", "aliked")
     rec, report = pipeline.reconstruct(image_dir, names, args.out / "sfm", priors, cfg,

@@ -25,6 +25,7 @@ class Config:
     self_calibrate: bool = True          # also solve for the optical centre
     min_heading_spread: float = 0.3      # below this it is not observable
     focal_px: float = None               # known focal length, if any
+    camera_params: tuple = None          # full calibration for camera_model, held fixed
     min_tilt_spread: float = 1.5         # degrees; below, focal is not observable
     gps_bundle_adjustment: bool = True
     refine_rounds: int = 2               # 0 skips the final adjustment
@@ -33,6 +34,28 @@ class Config:
     gps_sigma: tuple = (2.0, 4.0)        # horizontal, vertical meters
     exhaustive_below: int = 25
     seed: int = 0
+
+
+def save_camera(path, rec):
+    """Write the solved camera so a later flight can reuse it (--camera)."""
+    cam = next(iter(rec.cameras.values()))
+    pathlib.Path(path).write_text(json.dumps(
+        {"model": cam.model.name, "width": cam.width, "height": cam.height,
+         "params": [float(v) for v in cam.params]}, indent=2))
+
+
+def load_camera(path, image_path):
+    """(model, params) from save_camera, checked against the image it will be
+    used on: a calibration is only valid at the resolution it was solved at."""
+    from PIL import Image
+
+    data = json.loads(pathlib.Path(path).read_text())
+    with Image.open(image_path) as im:
+        size = im.size
+    if size != (data["width"], data["height"]):
+        raise ValueError(f"camera file is for {data['width']}x{data['height']} images, "
+                         f"these are {size[0]}x{size[1]}")
+    return data["model"], tuple(data["params"])
 
 
 def choose_pairs(names, priors, cfg, image_dir=None):
@@ -55,6 +78,10 @@ def _map(db, image_dir, work, cfg, log, refine_focal=True):
     A centred optical axis is only a guess, and a wrong one bends the model. It
     can be solved for when the images are turned different ways (opposing flight
     lines, orbits); otherwise it trades off against camera tilt."""
+    if cfg.camera_params is not None:          # calibrated: solve poses and points only
+        return mapping.run_incremental(db, image_dir, work / "incremental", seed=cfg.seed,
+                                       refine_focal_length=False,
+                                       refine_extra_params=False), False
     if cfg.mapper == "global":
         rec = mapping.run_global(db, image_dir, work / "global", cfg.seed, refine_focal)
         if rec is None:
@@ -82,7 +109,8 @@ def _refine(rec, db, image_dir, work, anchor, free_centre, refine_focal, cfg, lo
     """Final adjustment, anchored to GPS when anchor is given."""
     before = copy.deepcopy(rec)
     kwargs = dict(priors=anchor, rounds=cfg.refine_rounds, retriangulate=cfg.retriangulate,
-                  seed=cfg.seed, refine_focal_length=refine_focal)
+                  seed=cfg.seed, refine_focal_length=refine_focal,
+                  refine_extra_params=cfg.camera_params is None)
     out, history = mapping.refine(rec, db, image_dir, work / "refine",
                                   refine_principal_point=free_centre, **kwargs)
     if free_centre and not mapping.plausible_intrinsics(out):
@@ -96,6 +124,8 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
     """Returns (pycolmap.Reconstruction, report dict). names are in capture
     order; priors maps name to an ENU position in meters."""
     cfg = cfg or Config()
+    if cfg.camera_params is not None and cfg.mapper != "incremental":
+        raise ValueError("camera_params is only supported by the incremental mapper")
     priors = dict(priors or {})
     work = pathlib.Path(work_dir)
     if work.exists():
@@ -119,17 +149,19 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
                                  report["timings"])
     if priors:
         mapping.write_pose_priors(db, priors, cfg.gps_sigma)
-    if cfg.focal_px:
+    if cfg.camera_params is not None:
+        mapping.set_camera_params(db, cfg.camera_params)
+    elif cfg.focal_px:
         mapping.set_focal_length(db, cfg.focal_px)
 
     start = time.time()
     rec, free_centre = _map(db, image_dir, work, cfg, log)
     if rec is None:
         raise RuntimeError("reconstruction failed: no model could be built")
-    refine_focal = True
+    refine_focal = cfg.camera_params is None
     report["warnings"] = []
     report["tilt_spread_deg"] = mapping.tilt_spread(rec)
-    if report["tilt_spread_deg"] < cfg.min_tilt_spread:
+    if refine_focal and report["tilt_spread_deg"] < cfg.min_tilt_spread:
         if cfg.focal_px:
             log("[mapping] camera always points the same way: holding the given focal length")
             refine_focal = False
@@ -155,7 +187,8 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
         report["subpixel"] = {"moved": moved, "tried": tried}
         rec, _ = mapping.refine(rec, db, image_dir, work / "refine", priors=anchor, rounds=1,
                                 retriangulate=False, refine_principal_point=free_centre,
-                                refine_focal_length=refine_focal)
+                                refine_focal_length=refine_focal,
+                                refine_extra_params=cfg.camera_params is None)
     if georeferenced and anchor is None:
         mapping.georeference(rec, priors)
     report["principal_point_refined"] = free_centre
@@ -167,6 +200,7 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
     report["mean_track_length"] = rec.compute_mean_track_length()
     (work / "sparse").mkdir(exist_ok=True)
     rec.write(work / "sparse")
+    save_camera(work / "camera.json", rec)
     (work / "report.json").write_text(json.dumps(report, indent=2, default=str))
     log(f"[done] {report['registered']}/{len(names)} images, {report['points']} points, "
         f"{report['reprojection_px']:.2f} px, optical centre "

@@ -34,6 +34,8 @@ default scores 93.3).
 | Global mapping | GLOMAP (in COLMAP 4) | Slightly worse: 92.4. Now optional |
 | Rebuild points and adjust until settled | LoopMap (idea only) | No gain for the default mapper. About 1 point for the global mapper (92.4 to 93.4) |
 | Subpixel patch alignment | Pixel-Perfect SfM (idea only) | Lower reprojection error, no pose gain: 93.0. Now optional |
+| Multiview subpixel refinement and track extension | Pixel-Perfect SfM, detector free SfM (ideas only) | Lower reprojection error, 16 to 23 percent longer tracks, **no pose gain** on three scenes with the camera held. Not in the pipeline |
+| Camera calibration reused from another flight | Survey photogrammetry | Fixes the depth scale on the straight down scene, see below. Optional (`--camera`) |
 | Deep depth prior, geometric verification | MP-SfM, foundation depth models | **No gain** on real data against LiDAR. Optional |
 
 Differences of about 1 point or less are within run to run noise; treat them as
@@ -41,17 +43,28 @@ ties. The "essential" and "hurt" rows are far outside it.
 
 ## Where the remaining error comes from
 
-A diagnostic that cheats: hold the reference camera positions fixed, then fit one
-camera model, plus a small rotation correction per image, to the feature matches.
+An early diagnostic that cheats: hold the reference camera positions fixed, then
+fit one camera model, plus a small rotation correction per image, to the feature
+matches. The matches fit to a median of about 0.55 pixel, with a median rotation
+correction of 0.07 degrees (maximum 0.29).
 
-- The matches fit to a median of about 0.55 pixel.
-- The rotation correction has a median of 0.07 degrees and a maximum of 0.29.
+Later measurements point the same way: **pixel precision is not the limit.**
+Sharper pixel positions from many views lowered the pixel error and did not
+improve the poses. What does limit this flight pattern is what the geometry
+cannot determine well: focal length, lens model and camera tilt.
 
-So the matches are good. My reading (an inference, not a proof) is that the
-remaining gap comes mostly from how weakly this flight pattern pins down the
-optical centre and focal length, plus error in the reference itself. More cross
-line overlap, a few oblique views, or RTK would likely help more than better
-features.
+- The same drone camera solves to a focal length of about 1437 pixels on two
+  scenes and 1464 on the third. The laser scanner depths say the third is too long.
+- The reference files list about 1467 to 1470 pixels for all three scenes, while
+  the models that match the laser depths sit near 1437 at the image centre (the
+  radial terms bring the corners up to about the reference value). On focal
+  length the reference is not a neutral judge: when we fixed the third scene's
+  depth, its score against the reference went down.
+
+Ideas not yet tried, in the order I would try them: tilt and heading from the
+drone's IMU (Inertial Measurement Unit) and gimbal as priors; a slowly varying
+GPS error term in bundle adjustment; a few cross lines or oblique views in every
+flight plan.
 
 ## Deliberately left out
 
