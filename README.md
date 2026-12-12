@@ -177,6 +177,40 @@ Rules for using it:
   a single self calibration can be wrong (AMtown01 was) with no warning. Compare
   two or three flights and take the value they agree on.
 
+### Shadow check on heights
+
+A shadow is a second ruler for height that needs no laser and no focal length:
+height = shadow length x tan(sun elevation). The sun angle follows from the time
+and place of the flight, and the shadow length is horizontal, so it is set by the
+GPS positions of the cameras. `aerosfm/shadows.py` finds walls that face away
+from the sun in the height map, then reads the roof edge and the shadow tip from
+the photos.
+
+AMtown01 (sun 69 degrees high). The scale is true height over reconstructed
+height, so 1.000 means heights are right:
+
+| Model | Laser says | Shadows say | Heights stretched by 1.1, expected | measured |
+|---|---|---|---|---|
+| Self calibrated | 0.983 | 1.012 &plusmn; 0.014 | 0.920 | 0.919 |
+| Reused calibration | 1.000 | 1.014 &plusmn; 0.016 | 0.922 | 0.924 |
+
+(&plusmn; is one standard error, from resampling 15 m blocks, about 300 edges.)
+
+- **It works as a measurement.** A known error put into the heights comes out as
+  that error, for 10 and for 25 percent.
+- **It is too coarse to fix a 2 percent error here.** It reads 1 to 3 percent high
+  compared with the laser, and cannot tell the two models apart. The likely cause
+  is that stereo rounds off roof edges, but that has not been shown.
+- **Use it as a free sanity check** for large height errors, several percent and up.
+- A lower sun casts longer shadows and should be more precise. Not tested: the
+  scene with a low sun has no flat ground under its shadows.
+
+It is not part of the pipeline. After the dense step:
+
+```bash
+python benchmarks/shadow_scale.py data/AMtown01 runs/AMtown01/aerosfm/sparse runs/dense
+```
+
 ## Install
 
 ```bash
@@ -247,6 +281,7 @@ python benchmarks/eval_dense.py data/AMtown01 runs/AMtown01/aerosfm/sparse --out
 python benchmarks/camera_sensitivity.py data/AMtown01 runs/AMtown01
 python benchmarks/lidar_pose_check.py data/AMtown01 runs/AMtown01
 python benchmarks/multiview_ablation.py data/AMtown01 runs/AMtown01
+python benchmarks/shadow_scale.py data/AMtown01 runs/AMtown01/aerosfm/sparse runs/dense
 ```
 
 ## Tests

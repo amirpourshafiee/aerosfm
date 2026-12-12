@@ -36,6 +36,7 @@ default scores 93.3).
 | Subpixel patch alignment | Pixel-Perfect SfM (idea only) | Lower reprojection error, no pose gain: 93.0. Now optional |
 | Multiview subpixel refinement and track extension | Pixel-Perfect SfM, detector free SfM (ideas only) | Lower reprojection error, 16 to 23 percent longer tracks, **no pose gain** on three scenes with the camera held. Not in the pipeline |
 | Camera calibration reused from another flight | Survey photogrammetry | Fixes the depth scale on the straight down scene, see below. Optional (`--camera`) |
+| Shadow lengths as a second height ruler | Sun angle photogrammetry | Reads height scale with about 1.5 percent noise and 1 to 3 percent bias on one scene. Catches large errors, **too coarse** to correct a 2 percent one. A check, not in the pipeline |
 | Deep depth prior, geometric verification | MP-SfM, foundation depth models | **No gain** on real data against LiDAR. Optional |
 
 Differences of about 1 point or less are within run to run noise; treat them as
