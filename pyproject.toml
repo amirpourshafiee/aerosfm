@@ -9,12 +9,12 @@ description = "Drone video and photos to georeferenced 3D structure"
 requires-python = ">=3.10"
 dependencies = [
   "numpy", "scipy", "opencv-python-headless", "pillow",
-  "pycolmap>=4.2", "torch",
-  "lightglue @ git+https://github.com/cvg/LightGlue.git",
+  "pycolmap>=4.2",
 ]
 
 [project.optional-dependencies]
-depth = ["transformers"]
+learned = ["torch", "lightglue @ git+https://github.com/cvg/LightGlue.git"]
+depth = ["torch", "transformers"]
 bench = ["remotezip"]
 test = ["pytest"]
 
@@ -25,8 +25,9 @@ aerosfm = "aerosfm.cli:main"
 packages = ["aerosfm", "aerosfm.dense"]
 
 [tool.setuptools.package-data]
+"aerosfm" = ["*.c"]
 "aerosfm.dense" = ["*.c"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["slow: end to end reconstruction (downloads model weights)"]
+markers = ["slow: end to end reconstruction"]

@@ -1,0 +1,92 @@
+import numpy as np
+import pytest
+
+from aerosfm import cli, products, synthetic
+from aerosfm.dense import mvs
+from aerosfm.dense.prior import fit_inverse_depth
+
+K = np.array([[280.0, 0, 160], [0, 280.0, 120], [0, 0, 1]])
+
+
+def _views():
+    faces = synthetic.make_scene(seed=0)
+    centers = [(0, 0), (6, 0), (-6, 0), (0, 6), (0, -6)]
+    out = []
+    for x, y in centers:
+        C = np.array([x, y, 45.0])
+        R = synthetic.look_at(C, (x * 0.3, y * 0.3, 0))
+        gray, depth = synthetic.render(faces, K, R, C, 320, 240)
+        out.append((gray.astype(np.float32) / 255, depth, R, -R @ C))
+    return out
+
+
+@pytest.fixture(scope="module")
+def stereo():
+    views = _views()
+    ref, truth, R0, t0 = views[0]
+    rel = [(R @ R0.T, t - R @ R0.T @ t0) for _, _, R, t in views[1:]]
+    args = (ref, [v[0] for v in views[1:]], K, [K] * 4, rel, 30.0, 55.0)
+    return args, truth
+
+
+def _accuracy(depth, truth, tol=0.01):
+    inner = np.s_[10:-10, 10:-10]
+    d, t = depth[inner], truth[inner]
+    return float((np.abs(d - t) < tol * t).mean())
+
+
+def test_patchmatch_recovers_known_depth(stereo):
+    args, truth = stereo
+    depth, normal, cost = mvs.patchmatch(*args, iterations=4)
+    assert _accuracy(depth, truth) > 0.85                 # within 1 percent
+    assert np.median(cost) < 0.2
+    np.testing.assert_allclose(np.linalg.norm(normal, axis=2), 1.0, atol=1e-4)
+
+
+def test_patchmatch_is_deterministic(stereo):
+    args, _ = stereo
+    a = mvs.patchmatch(*args, iterations=2, seed=5)[0]
+    b = mvs.patchmatch(*args, iterations=2, seed=5)[0]
+    np.testing.assert_array_equal(a, b)
+
+
+def test_good_prior_helps_and_wrong_prior_is_rejected(stereo):
+    args, truth = stereo
+    none = _accuracy(mvs.patchmatch(*args, iterations=1)[0], truth)
+    good = _accuracy(mvs.patchmatch(*args, init=truth, iterations=1)[0], truth)
+    assert good > none
+    wrong = mvs.patchmatch(*args, init=np.full_like(truth, 33.0), iterations=4)[0]
+    assert _accuracy(wrong, truth) > 0.75                 # photometry overrides it
+
+
+def test_fit_inverse_depth_ignores_outliers():
+    rng = np.random.default_rng(0)
+    pred = rng.uniform(1, 5, 200)
+    z = 1.0 / (0.01 * pred + 0.005)
+    z[:20] *= 3
+    a, b = fit_inverse_depth(pred, z)
+    assert a == pytest.approx(0.01, rel=0.03) and b == pytest.approx(0.005, rel=0.1)
+
+
+def test_rasterize_keeps_the_top_surface():
+    pts = np.array([[0, 0, 1.0], [0.1, 0.0, 5.0], [2.0, 2.0, 2.0]])
+    col = np.array([[10, 0, 0], [0, 20, 0], [0, 0, 30]], np.uint8)
+    dsm, ortho, (west, north) = products.rasterize(pts, col, cell=1.0, fill=0)
+    assert (west, north) == (0.0, 2.0)
+    assert dsm[2, 0] == 5.0 and dsm[0, 2] == 2.0 and np.isnan(dsm[1, 1])
+    assert tuple(ortho[2, 0]) == (0, 20, 0)               # BGR
+
+
+def test_write_products(tmp_path):
+    rng = np.random.default_rng(0)
+    pts = rng.uniform(0, 10, (500, 3))
+    col = rng.integers(0, 255, (500, 3)).astype(np.uint8)
+    meta = products.write_products(tmp_path, pts, col, origin=(1.0, 2.0, 3.0))
+    for name in ("dense.ply", "dsm.tif", "dsm.tfw", "ortho.png", "ortho.pgw", "products.json"):
+        assert (tmp_path / name).exists()
+    assert meta["points"] == 500
+
+
+def test_cli_rejects_too_few_images(tmp_path):
+    (tmp_path / "in").mkdir()
+    assert cli.main([str(tmp_path / "in"), "--out", str(tmp_path / "out")]) == 2

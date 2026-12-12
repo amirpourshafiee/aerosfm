@@ -82,8 +82,10 @@ def render(faces, K, R, C, width, height):
             depth.reshape(height, width).astype(np.float32))
 
 
-def lawnmower(rows=3, cols=6, spacing=(10.0, 16.0), altitude=50.0, tilt=0.08, seed=1):
-    """Near nadir survey poses [(R, C)] in flight order."""
+def lawnmower(rows=3, cols=6, spacing=(10.0, 16.0), altitude=50.0, tilt=0.08, seed=1,
+              turn_around=False):
+    """Near nadir survey poses [(R, C)] in flight order. turn_around: the drone
+    yaws 180 degrees on every other line, as real survey flights do."""
     rng = np.random.default_rng(seed)
     poses = []
     for r in range(rows):
@@ -93,5 +95,6 @@ def lawnmower(rows=3, cols=6, spacing=(10.0, 16.0), altitude=50.0, tilt=0.08, se
             C = np.array([x, y, altitude]) + rng.normal(0, 0.4, 3)
             target = np.array([C[0], C[1], 0.0]) + np.append(
                 rng.normal(0, tilt * altitude, 2), 0.0)
-            poses.append((look_at(C, target), C))
+            up = (0.0, -1.0, 0.0) if turn_around and r % 2 else (0.0, 1.0, 0.0)
+            poses.append((look_at(C, target, up), C))
     return poses

@@ -1,0 +1,151 @@
+"""End to end sparse reconstruction.
+
+The defaults are the variants that measured best on the development scene;
+the alternatives stay available so that the comparison can be repeated."""
+import copy
+import dataclasses
+import json
+import pathlib
+import shutil
+import time
+
+import numpy as np
+
+from . import features, mapping, pairs as pairing, subpixel
+
+
+@dataclasses.dataclass
+class Config:
+    detectors: tuple = ("sift",)         # add "aliked" for ALIKED + LightGlue
+    camera_model: str = "RADIAL"         # f, cx, cy, k1, k2
+    max_image_size: int = 1600
+    sequential_window: int = 4
+    spatial_neighbors: int = 8
+    mapper: str = "incremental"          # or "global" (faster, less accurate)
+    self_calibrate: bool = True          # also solve for the optical centre
+    min_heading_spread: float = 0.3      # below this it is not observable
+    gps_bundle_adjustment: bool = True
+    refine_rounds: int = 2               # 0 skips the final adjustment
+    retriangulate: bool = False          # rebuild all points before each round
+    subpixel: bool = False               # align keypoint patches, then adjust
+    gps_sigma: tuple = (2.0, 4.0)        # horizontal, vertical meters
+    exhaustive_below: int = 25
+    seed: int = 0
+
+
+def choose_pairs(names, priors, cfg, image_dir=None):
+    n = len(names)
+    if n <= cfg.exhaustive_below:
+        return {(i, j) for i in range(n) for j in range(i + 1, n)}
+    chosen = pairing.sequential_pairs(n, cfg.sequential_window)
+    pos = np.array([priors.get(name, [np.nan] * 3) for name in names], float)
+    if np.isfinite(pos[:, 0]).sum() >= 0.8 * n:
+        chosen |= pairing.spatial_pairs(pos, cfg.spatial_neighbors, cfg.sequential_window)
+    else:
+        desc = [features.thumbnail_descriptors(pathlib.Path(image_dir) / m) for m in names]
+        chosen |= pairing.retrieval_pairs(pairing.vlad_descriptors(desc), cfg.spatial_neighbors + 2)
+    return chosen
+
+
+def _map(db, image_dir, work, cfg, log):
+    """Initial model. Returns (rec, whether the optical centre is being solved).
+
+    A centred optical axis is only a guess, and a wrong one bends the model. It
+    can be solved for when the images are turned different ways (opposing flight
+    lines, orbits); otherwise it trades off against camera tilt."""
+    if cfg.mapper == "global":
+        rec = mapping.run_global(db, image_dir, work / "global", cfg.seed)
+        if rec is None:
+            return None, False
+        spread = mapping.heading_spread(rec)
+        return rec, bool(cfg.self_calibrate and spread > cfg.min_heading_spread)
+    if cfg.mapper != "incremental":
+        raise ValueError(f"unknown mapper: {cfg.mapper}")
+    rec = mapping.run_incremental(db, image_dir, work / "incremental", seed=cfg.seed,
+                                  refine_principal_point=cfg.self_calibrate)
+    if rec is None or not cfg.self_calibrate:
+        return rec, False
+    spread = mapping.heading_spread(rec)
+    if spread > cfg.min_heading_spread and mapping.plausible_intrinsics(rec):
+        return rec, True
+    log(f"[mapping] optical centre not observable (heading spread {spread:.2f}), "
+        "mapping again with it fixed")
+    return mapping.run_incremental(db, image_dir, work / "incremental_fixed", seed=cfg.seed), False
+
+
+def _refine(rec, db, image_dir, work, anchor, free_centre, cfg, log):
+    """Final adjustment, anchored to GPS when anchor is given."""
+    before = copy.deepcopy(rec)
+    kwargs = dict(priors=anchor, rounds=cfg.refine_rounds, retriangulate=cfg.retriangulate,
+                  seed=cfg.seed)
+    out, history = mapping.refine(rec, db, image_dir, work / "refine",
+                                  refine_principal_point=free_centre, **kwargs)
+    if free_centre and not mapping.plausible_intrinsics(out):
+        log("[refine] self calibration ran away, keeping the optical centre fixed")
+        free_centre = False
+        out, history = mapping.refine(before, db, image_dir, work / "refine_fixed", **kwargs)
+    return out, history, free_centre
+
+
+def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, log=print):
+    """Returns (pycolmap.Reconstruction, report dict). names are in capture
+    order; priors maps name to an ENU position in meters."""
+    cfg = cfg or Config()
+    priors = dict(priors or {})
+    work = pathlib.Path(work_dir)
+    if work.exists():
+        for stale in ("global", "incremental", "incremental_fixed", "refine", "refine_fixed",
+                      "sparse", "database.db"):
+            p = work / stale
+            if p.is_dir():
+                shutil.rmtree(p)
+            elif p.exists():
+                p.unlink()
+    work.mkdir(parents=True, exist_ok=True)
+    report = {"config": dataclasses.asdict(cfg), "images": len(names), "timings": {}}
+    total = time.time()
+
+    chosen = choose_pairs(names, priors, cfg, image_dir)
+    report["pairs"] = len(chosen)
+    log(f"[pairs] {len(chosen)} of {len(names) * (len(names) - 1) // 2}")
+    db = features.build_database(work, image_dir, names, chosen, cfg.detectors,
+                                 cfg.camera_model, cfg.max_image_size, cache,
+                                 report["timings"])
+    if priors:
+        mapping.write_pose_priors(db, priors, cfg.gps_sigma)
+
+    start = time.time()
+    rec, free_centre = _map(db, image_dir, work, cfg, log)
+    if rec is None:
+        raise RuntimeError("reconstruction failed: no model could be built")
+    report["mapper"] = cfg.mapper
+    report["timings"]["mapping"] = time.time() - start
+
+    start = time.time()
+    georeferenced = bool(priors) and mapping.georeference(rec, priors)
+    report["georeferenced"] = georeferenced
+    anchor = priors if georeferenced and cfg.gps_bundle_adjustment else None
+    if cfg.refine_rounds:
+        rec, report["refinement"], free_centre = _refine(
+            rec, db, image_dir, work, anchor, free_centre, cfg, log)
+    if cfg.subpixel:
+        moved, tried = subpixel.refine_tracks(rec, image_dir)
+        report["subpixel"] = {"moved": moved, "tried": tried}
+        rec, _ = mapping.refine(rec, db, image_dir, work / "refine", priors=anchor, rounds=1,
+                                retriangulate=False, refine_principal_point=free_centre)
+    if georeferenced and anchor is None:
+        mapping.georeference(rec, priors)
+    report["principal_point_refined"] = free_centre
+    report["timings"]["refinement"] = time.time() - start
+    report["timings"]["total"] = time.time() - total
+    report["registered"] = rec.num_reg_images()
+    report["points"] = rec.num_points3D()
+    report["reprojection_px"] = rec.compute_mean_reprojection_error()
+    report["mean_track_length"] = rec.compute_mean_track_length()
+    (work / "sparse").mkdir(exist_ok=True)
+    rec.write(work / "sparse")
+    (work / "report.json").write_text(json.dumps(report, indent=2, default=str))
+    log(f"[done] {report['registered']}/{len(names)} images, {report['points']} points, "
+        f"{report['reprojection_px']:.2f} px, optical centre "
+        f"{'solved' if free_centre else 'fixed'}")
+    return rec, report

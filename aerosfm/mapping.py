@@ -1,0 +1,189 @@
+"""Sparse reconstruction: solve camera poses and 3D points from the database."""
+import pathlib
+import shutil
+
+import numpy as np
+import pycolmap
+
+from .georef import apply_sim3, robust_sim3
+
+
+def _largest(models):
+    if not models:
+        return None
+    return max(models.values(), key=lambda r: (r.num_reg_images(), r.num_points3D()))
+
+
+def run_global(db_path, image_dir, out_dir, seed=0):
+    out = pathlib.Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    db_copy = out / "database.db"          # the global mapper recalibrates in place
+    shutil.copy(db_path, db_copy)
+    opts = pycolmap.GlobalPipelineOptions()
+    opts.random_seed = seed
+    return _largest(pycolmap.global_mapping(db_copy, image_dir, out, opts))
+
+
+def run_incremental(db_path, image_dir, out_dir, use_priors=False, seed=0,
+                    refine_principal_point=False):
+    out = pathlib.Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    opts = pycolmap.IncrementalPipelineOptions()
+    opts.random_seed = seed
+    opts.use_prior_position = use_priors
+    opts.use_robust_loss_on_prior_position = use_priors
+    opts.ba_refine_principal_point = refine_principal_point
+    return _largest(pycolmap.incremental_mapping(db_path, image_dir, out, opts))
+
+
+def camera_poses(rec):
+    """name -> (R_camera_from_world, center)."""
+    out = {}
+    for image_id in rec.reg_image_ids():
+        im = rec.image(image_id)
+        cfw = im.cam_from_world()
+        out[im.name] = (cfw.rotation.matrix(), np.array(im.projection_center()))
+    return out
+
+
+def georeference(rec, priors):
+    """Robustly move the model into the GPS frame. priors: name -> ENU."""
+    poses = camera_poses(rec)
+    names = [n for n in poses if n in priors]
+    if len(names) < 3:
+        return False
+    s, R, t = robust_sim3(np.array([poses[n][1] for n in names]),
+                          np.array([priors[n] for n in names]))
+    rec.transform(pycolmap.Sim3d(s, pycolmap.Rotation3d(R), t))
+    return True
+
+
+def write_pose_priors(db_path, priors, sigma):
+    """sigma: (horizontal, vertical) GPS standard deviation in meters."""
+    cov = np.diag([sigma[0] ** 2, sigma[0] ** 2, sigma[1] ** 2])
+    with pycolmap.Database.open(db_path) as db:
+        db.clear_pose_priors()
+        for im in db.read_all_images():
+            if im.name not in priors:
+                continue
+            prior = pycolmap.PosePrior()
+            prior.corr_data_id = im.data_id
+            prior.position = np.asarray(priors[im.name], float)
+            prior.position_covariance = cov
+            prior.coordinate_system = pycolmap.PosePriorCoordinateSystem.CARTESIAN
+            db.write_pose_prior(prior)
+
+
+def bundle_adjust(rec, db_path=None, priors_used=False, max_iterations=50,
+                  refine_principal_point=False):
+    """Joint refinement of cameras and points, optionally anchored to GPS."""
+    options = pycolmap.BundleAdjustmentOptions()
+    options.print_summary = False
+    options.refine_principal_point = refine_principal_point
+    options.ceres.loss_function_type = pycolmap.LossFunctionType.SOFT_L1
+    options.ceres.solver_options.max_num_iterations = max_iterations
+    config = pycolmap.BundleAdjustmentConfig()
+    for image_id in rec.reg_image_ids():
+        config.add_image(image_id)
+    if priors_used:
+        with pycolmap.Database.open(db_path) as db:
+            priors = db.read_all_pose_priors()
+        prior_options = pycolmap.PosePriorBundleAdjustmentOptions()
+        prior_options.ceres.prior_position_loss_function_type = pycolmap.LossFunctionType.CAUCHY
+        adjuster = pycolmap.create_pose_prior_bundle_adjuster(
+            options, prior_options, config, priors, rec)
+    else:
+        config.fix_gauge(pycolmap.BundleAdjustmentGauge.TWO_CAMS_FROM_WORLD)
+        adjuster = pycolmap.create_default_bundle_adjuster(options, config, rec)
+    adjuster.solve()
+    rec.update_point_3d_errors()
+
+
+def filter_observations(rec, max_error):
+    """Drop observations above max_error pixels, behind the camera, or in
+    tracks shorter than two. Returns the number removed."""
+    removed = 0
+    for pid in list(rec.point3D_ids()):
+        if pid not in rec.points3D:
+            continue
+        point = rec.point3D(pid)
+        bad = []
+        for el in point.track.elements:
+            im = rec.image(el.image_id)
+            proj = im.project_point(point.xyz)
+            if proj is None or np.linalg.norm(proj - im.points2D[el.point2D_idx].xy) > max_error:
+                bad.append((el.image_id, el.point2D_idx))
+        if not bad:
+            continue
+        removed += len(bad)
+        if point.track.length() - len(bad) < 2:
+            rec.delete_point3D(pid)
+        else:
+            for image_id, idx in bad:
+                rec.delete_observation(image_id, idx)
+    return removed
+
+
+def heading_spread(rec):
+    """How differently the cameras are turned: 0 when every image x axis points
+    the same way, close to 1 for opposing flight lines or an orbit."""
+    x = [rec.image(i).cam_from_world().rotation.matrix()[0] for i in rec.reg_image_ids()]
+    return 1.0 - float(np.linalg.norm(np.mean(x, axis=0)))
+
+
+def intrinsics(rec):
+    """(focal, cx, cy) in pixels of the (single) camera."""
+    K = np.array(next(iter(rec.cameras.values())).calibration_matrix())
+    return np.array([K[0, 0], K[0, 2], K[1, 2]])
+
+
+def plausible_intrinsics(rec):
+    """Reject self calibrations that ran away: optical centre more than 10% of
+    the image away from the middle, or a focal length no drone lens has."""
+    cam = next(iter(rec.cameras.values()))
+    f, cx, cy = intrinsics(rec)
+    return bool(abs(cx - cam.width / 2) <= 0.1 * cam.width
+                and abs(cy - cam.height / 2) <= 0.1 * cam.height
+                and 0.3 <= f / max(cam.width, cam.height) <= 4.0)
+
+
+def triangulate_again(rec, db_path, image_dir, out_dir, seed=0):
+    """Rebuild every 3D point from the database matches with the current
+    cameras, which brings back tracks that a wrong lens model had rejected."""
+    out = pathlib.Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    opts = pycolmap.IncrementalPipelineOptions()
+    opts.random_seed = seed
+    return pycolmap.triangulate_points(rec, db_path, image_dir, out, clear_points=True,
+                                       options=opts, refine_intrinsics=False)
+
+
+def refine(rec, db_path, image_dir, work_dir, priors=None, rounds=3, retriangulate=True,
+           refine_principal_point=False, seed=0, tolerance=0.002, filter_px=4.0):
+    """Triangulate, bundle adjust and filter until the camera stops changing.
+
+    priors (name -> ENU) anchors the adjustment to GPS. Returns (rec, history);
+    rec may be a new object."""
+    history = []
+    previous = intrinsics(rec)
+    for k in range(rounds):
+        if retriangulate:
+            rec = triangulate_again(rec, db_path, image_dir,
+                                    pathlib.Path(work_dir) / f"round_{k}", seed)
+            if priors:
+                georeference(rec, priors)
+        # A tight threshold would mostly discard image corners, the observations
+        # that constrain lens distortion, so stay at COLMAP's 4 pixels.
+        bundle_adjust(rec, db_path, bool(priors), refine_principal_point=refine_principal_point)
+        removed = filter_observations(rec, filter_px)
+        rec.update_point_3d_errors()
+        bundle_adjust(rec, db_path, bool(priors), refine_principal_point=refine_principal_point)
+        state = intrinsics(rec)
+        history.append({"observations": rec.compute_num_observations(),
+                        "reprojection_px": rec.compute_mean_reprojection_error(),
+                        "removed": removed, "focal_px": state[0],
+                        "cx_px": state[1], "cy_px": state[2]})
+        if np.abs(state - previous).max() <= tolerance * state[0]:
+            break
+        previous = state
+    return rec, history
