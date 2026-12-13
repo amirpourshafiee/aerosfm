@@ -304,6 +304,22 @@ Correcting it from the measured profile lowers the reprojection error from 0.75 
 it helps poses has not been tested. Inspect a model with
 `python benchmarks/camera_residuals.py runs/AMtown01/aerosfm/sparse`.
 
+**Not the lens distortion centre.** COLMAP's lens models put the centre of
+distortion at the optical centre. A separate adjustment that lets them differ
+(`benchmarks/distortion_centre.py`; with the two locked together it reproduces
+COLMAP's result exactly) does not explain the error:
+
+| Flight, GPS | Distortion centre from optical centre | Depth, locked then free |
+|---|---|---|
+| AMtown01, consumer | (+2.5, -12) px | 1.017 then 1.010 |
+| AMtown01, RTK | (-3, -13) px | 1.000 then 1.005 |
+| HKisland01, consumer | (+6.5, -43) px | 1.003 then 1.004 |
+
+A property of the lens should be the same on every flight; this lands 30 px
+apart, improves the fit to the photos by 1 percent at most, and makes the good
+results slightly worse. On synthetic data the same code recovers a planted
+offset to within 0.5 px, so a real, consistent offset would have shown.
+
 **Attitude priors would not help.** A prior on camera tilt from the drone's IMU
 (Inertial Measurement Unit) and gimbal of 0.5 to 1 degree, typical for a
 consumer drone, leaves the AMtown01 number unchanged; even 0.05 degrees only

@@ -44,6 +44,7 @@ default scores 93.3).
 | Deep depth prior, geometric verification | MP-SfM, foundation depth models | **No gain** on real data against LiDAR (measured before the laser test was repaired, not rerun). Optional |
 | Warn when the flight fixes focal length weakly | Photogrammetric network design (precision from the normal equations) | **Kept.** Flags the one scene with a 1.7 percent focal error, not the two good ones. Threshold from three flights |
 | Camera tilt priors from the IMU and gimbal | Aerial triangulation with direct georeferencing | **Not built.** No measurable effect at consumer accuracy (0.5 to 1 degree) |
+| Distortion centre separate from the optical centre | Decentred lens models | **Rejected.** Lands 12 to 43 px off, differently per flight; no depth gain |
 
 Differences of about 1 point or less are within run to run noise; treat them as
 ties. The "essential" and "hurt" rows are far outside it.
@@ -79,11 +80,16 @@ Separately, a third of the reprojection error is a radial wiggle that the
 two term lens model cannot follow. Modelling it lowers the error by about a
 fifth but does not move the focal length.
 
-Ideas not yet tried, in the order I would try them: find what pushes the optical
-centre on weak flights (one candidate: the lens distortion centre differing from
-the optical centre, which COLMAP's models tie together); a radial lens model
-that follows the measured wiggle, checked on poses; a slowly varying GPS error
-term in bundle adjustment; a few tilted views in every flight plan. Tilt priors from the drone's IMU (Inertial
+A lens distortion centre separate from the optical centre was tested and
+rejected: it lands in a different place on every flight and does not fix the
+focal length. What pushes the optical centre on weak flights is still unknown.
+In practice it does not need to be known: a calibration reused from a strong
+flight, or RTK GPS held tightly, gives the right depth, and the pipeline warns
+when a flight is weak.
+
+Ideas not yet tried, in the order I would try them: a radial lens model that
+follows the measured wiggle, checked on poses; a slowly varying GPS error term
+in bundle adjustment; a few tilted views in every flight plan. Tilt priors from the drone's IMU (Inertial
 Measurement Unit) were analysed and rejected: at consumer accuracy they add
 nothing measurable.
 
