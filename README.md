@@ -275,6 +275,35 @@ GPS held tightly, or tilted views. A second flying height helps only with RTK
 GPS: with consumer GPS, focal length and all depths can grow together while the
 cameras shift in height by a fraction of a metre, which the GPS cannot see.
 
+**Why AMtown01 goes wrong: the optical centre.** On this flight focal length
+follows the optical centre (0.39 percent per pixel in x, from the covariance), and
+the photos fix the centre only to about 0.3 px. Its solved centre sits about 4 px
+from where the two stronger flights put theirs, far outside that noise, and the
+focal length goes with it. Holding the centre at another flight's value and
+solving everything else again, with consumer GPS:
+
+| Centre held at | Focal | Depth vs laser | Reprojection |
+|---|---|---|---|
+| Free (pipeline) | 1464 | 1.017 | 0.752 px |
+| Value solved on HKisland01 | 1446 | 1.003 | 0.752 px |
+| Value solved on AMvalley01 | 1434 | 0.995 | 0.752 px |
+| Middle of the image | 1665 | 1.176 | 0.770 px |
+
+The photos cannot tell the first three apart. The covariance predicts the focal
+changes to within about 20 percent. Holding the lab measured centre helped
+AMtown01 but badly hurt HKisland01 (depth 1.035), so it is not the true centre for
+these images. What pushes the centre is not known yet; it is not the lens pattern
+below. `report.json` records the coupling as `focal_pct_per_centre_px`.
+
+**A lens effect the camera model misses.** About a third of the reprojection
+error is a fixed radial pattern: the mean error oscillates by about 0.65 px with
+distance from the centre, the same on AMtown01 and HKisland01. Tangential terms,
+a higher radial term and a rolling shutter readout explain under 1 percent of it.
+Correcting it from the measured profile lowers the reprojection error from 0.75 to
+0.58 px but leaves the focal length where it was (depth 1.022 to 1.026). Whether
+it helps poses has not been tested. Inspect a model with
+`python benchmarks/camera_residuals.py runs/AMtown01/aerosfm/sparse`.
+
 **Attitude priors would not help.** A prior on camera tilt from the drone's IMU
 (Inertial Measurement Unit) and gimbal of 0.5 to 1 degree, typical for a
 consumer drone, leaves the AMtown01 number unchanged; even 0.05 degrees only

@@ -10,38 +10,8 @@ W, H = 1000, 800
 PARAMS = [1000.0, 500.0, 400.0, 0.01, -0.002]               # RADIAL f, cx, cy, k1, k2
 
 
-def _model(poses, n_points=400, seed=0, cameras=1, half=70.0):
-    """A finished model with exact observations: one RADIAL camera, given
-    (R, C) poses, ground points 0 to 8 m high."""
-    rng = np.random.default_rng(seed)
-    rec = pycolmap.Reconstruction()
-    cams = []
-    for cid in range(1, cameras + 1):
-        cam = pycolmap.Camera(model="RADIAL", width=W, height=H, params=PARAMS, camera_id=cid)
-        rec.add_camera_with_trivial_rig(cam)
-        cams.append(cam)
-    X = np.c_[rng.uniform(-half, half, (n_points, 2)), rng.uniform(0, 8, n_points)]
-    seen = {k: [] for k in range(len(poses))}               # image -> [(point, xy)]
-    for k, (R, C) in enumerate(poses):
-        xc = (X - C) @ R.T
-        uv = np.asarray(cams[k % cameras].img_from_cam(np.where(xc[:, 2:] > 0, xc, 1.0)))
-        inside = (xc[:, 2] > 0) & (uv >= 0).all(1) & (uv[:, 0] < W) & (uv[:, 1] < H)
-        seen[k] = [(j, uv[j]) for j in np.flatnonzero(inside)]
-    tracks = {}
-    for k, (R, C) in enumerate(poses):
-        image = pycolmap.Image(name=f"{k}.png",
-                               points2D=pycolmap.Point2DList([pycolmap.Point2D(xy) for _, xy in seen[k]]),
-                               camera_id=k % cameras + 1, image_id=k + 1)
-        rec.add_image_with_trivial_frame(image, pycolmap.Rigid3d(pycolmap.Rotation3d(R), -R @ C))
-        for idx, (j, _) in enumerate(seen[k]):
-            tracks.setdefault(j, []).append((k + 1, idx))
-    for j, elements in tracks.items():
-        if len(elements) >= 2:
-            track = pycolmap.Track()
-            for image_id, idx in elements:
-                track.add_element(image_id, idx)
-            rec.add_point3D(X[j], track)
-    return rec
+def _model(poses, **kwargs):
+    return synthetic.model_from_poses(poses, params=PARAMS, size=(W, H), **kwargs)
 
 
 def _flight(heights=(60.0,), tilt=0.08, seed=1):
@@ -154,6 +124,8 @@ def test_weak_flight_gets_a_warning_and_a_strong_one_does_not():
     strong = _check(_model(_flight((40.0, 80.0), tilt=0.2), n_points=1500))
     assert weak["focal_uncertainty_pct"] > pipeline.Config().weak_focal_pct
     assert "fixes the focal length only weakly" in weak["warnings"][0]
+    assert "follows the optical centre" in weak["warnings"][0]
+    assert len(weak["focal_pct_per_centre_px"]) == 2
     assert strong["focal_uncertainty_pct"] < pipeline.Config().weak_focal_pct
     assert strong["warnings"] == []
 
@@ -161,6 +133,7 @@ def test_weak_flight_gets_a_warning_and_a_strong_one_does_not():
 def test_no_check_when_the_focal_length_was_held_and_no_double_warning():
     held = _check(_model(_flight(tilt=0.02)), refine_focal=False)
     assert held["focal_uncertainty_pct"] is None and held["warnings"] == []
+    assert held["focal_pct_per_centre_px"] is None
     earlier = "focal length cannot be recovered from this flight"
     twice = _check(_model(_flight(tilt=0.02)), warnings=[earlier])
     assert twice["warnings"] == [earlier]
@@ -169,3 +142,40 @@ def test_no_check_when_the_focal_length_was_held_and_no_double_warning():
 def test_pipeline_reports_it(reconstruction):
     _, report, _ = reconstruction
     assert report["focal_uncertainty_pct"] > 0
+
+
+def test_centre_pull_predicts_what_adjustment_does():
+    """Move the optical centre by 3 px, hold it, re-adjust: the focal length
+    should move by about what the covariance predicts."""
+    rec = _model(_flight(tilt=0.04), n_points=1500)
+    pull = focal_check.centre_pull(rec, pixel_sigma=0.5)
+    moved = pycolmap.Reconstruction(rec)
+    cam = moved.cameras[1]
+    p = np.array(cam.params)
+    p[1] += 3.0
+    cam.params = p
+    options = pycolmap.BundleAdjustmentOptions()
+    options.refine_principal_point = False
+    options.ceres.solver_options.max_num_iterations = 200
+    config = pycolmap.BundleAdjustmentConfig()
+    for image_id in moved.reg_image_ids():
+        config.add_image(image_id)
+    config.fix_gauge(pycolmap.BundleAdjustmentGauge.TWO_CAMS_FROM_WORLD)
+    pycolmap.create_default_bundle_adjuster(options, config, moved).solve()
+    change = 100 * (moved.cameras[1].params[0] / PARAMS[0] - 1)
+    assert abs(pull[0] * 3.0) > 0.1                       # a weak flight: a real effect
+    assert change == pytest.approx(pull[0] * 3.0, rel=0.3)
+
+
+def test_centre_pull_needs_a_free_centre_model():
+    assert focal_check.centre_pull(_model(_flight(), cameras=2)) is None
+    sigma, pull = focal_check.summary(_model(_flight()), (2.0, 4.0), refine_principal_point=False)
+    assert sigma > 0 and pull is None
+
+
+def test_summary_agrees_with_the_single_answers():
+    rec = _model(_flight())
+    sigma, pull = focal_check.summary(rec, (2.0, 4.0), pixel_sigma=0.5)
+    assert sigma == pytest.approx(focal_check.focal_uncertainty(rec, (2.0, 4.0), pixel_sigma=0.5))
+    np.testing.assert_allclose(pull, focal_check.centre_pull(rec, gps_sigma=(2.0, 4.0),
+                                                             pixel_sigma=0.5))

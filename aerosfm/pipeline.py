@@ -125,20 +125,26 @@ def _check_focal(rec, report, refine_focal, free_centre, cfg, gps_sigma, log):
     """Record how firmly the flight fixes the solved focal length, and warn if
     it does not. Skipped when the focal length was held."""
     report["focal_uncertainty_pct"] = None
+    report["focal_pct_per_centre_px"] = None
     if not refine_focal:
         return
-    sigma = focal_check.focal_uncertainty(rec, gps_sigma, refine_principal_point=free_centre,
-                                          refine_extra_params=cfg.camera_params is None)
+    sigma, pull = focal_check.summary(rec, gps_sigma, refine_principal_point=free_centre,
+                                      refine_extra_params=cfg.camera_params is None)
     report["focal_uncertainty_pct"] = sigma
+    report["focal_pct_per_centre_px"] = pull
     log("[camera] focal length uncertainty from geometry alone: "
         + ("not computed" if sigma is None else f"{sigma:.3f}%"))
     already = any("focal length" in w for w in report["warnings"])
     if sigma is not None and sigma > cfg.weak_focal_pct and not already:
+        centre = ""
+        if pull is not None:
+            centre = (f" The focal length here follows the optical centre ({max(map(abs, pull)):.2f}% "
+                      "per pixel), which is the usual way it goes wrong.")
         report["warnings"].append(
             f"this flight fixes the focal length only weakly (+-{sigma:.2f}% from noise "
             "alone; small model errors can add several times that), so heights and "
-            "distances may be off by a few percent. Reuse a calibration from another "
-            "flight (--camera), use RTK GPS (--gps-sigma), or tilt the camera in part "
+            "distances may be off by a few percent." + centre + " Reuse a calibration from "
+            "another flight (--camera), use RTK GPS (--gps-sigma), or tilt the camera in part "
             "of the flight. Flying at two heights helps only with RTK GPS.")
         log("[warning] " + report["warnings"][-1])
 

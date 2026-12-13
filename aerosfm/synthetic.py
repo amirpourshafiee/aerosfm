@@ -98,3 +98,42 @@ def lawnmower(rows=3, cols=6, spacing=(10.0, 16.0), altitude=50.0, tilt=0.08, se
             up = (0.0, -1.0, 0.0) if turn_around and r % 2 else (0.0, 1.0, 0.0)
             poses.append((look_at(C, target, up), C))
     return poses
+
+
+def model_from_poses(poses, n_points=400, seed=0, cameras=1, half=70.0,
+                     params=(1000.0, 500.0, 400.0, 0.01, -0.002), size=(1000, 800)):
+    """A finished pycolmap model with exact observations, without images:
+    RADIAL camera(s) with params, the given (R, C) poses, random ground points
+    0 to 8 m high. For tests of anything that reads a finished model."""
+    import pycolmap
+
+    W, H = size
+    rng = np.random.default_rng(seed)
+    rec = pycolmap.Reconstruction()
+    cams = []
+    for cid in range(1, cameras + 1):
+        cam = pycolmap.Camera(model="RADIAL", width=W, height=H, params=list(params), camera_id=cid)
+        rec.add_camera_with_trivial_rig(cam)
+        cams.append(cam)
+    X = np.c_[rng.uniform(-half, half, (n_points, 2)), rng.uniform(0, 8, n_points)]
+    seen = {k: [] for k in range(len(poses))}               # image -> [(point, xy)]
+    for k, (R, C) in enumerate(poses):
+        xc = (X - C) @ R.T
+        uv = np.asarray(cams[k % cameras].img_from_cam(np.where(xc[:, 2:] > 0, xc, 1.0)))
+        inside = (xc[:, 2] > 0) & (uv >= 0).all(1) & (uv[:, 0] < W) & (uv[:, 1] < H)
+        seen[k] = [(j, uv[j]) for j in np.flatnonzero(inside)]
+    tracks = {}
+    for k, (R, C) in enumerate(poses):
+        image = pycolmap.Image(name=f"{k}.png",
+                               points2D=pycolmap.Point2DList([pycolmap.Point2D(xy) for _, xy in seen[k]]),
+                               camera_id=k % cameras + 1, image_id=k + 1)
+        rec.add_image_with_trivial_frame(image, pycolmap.Rigid3d(pycolmap.Rotation3d(R), -R @ C))
+        for idx, (j, _) in enumerate(seen[k]):
+            tracks.setdefault(j, []).append((k + 1, idx))
+    for j, elements in tracks.items():
+        if len(elements) >= 2:
+            track = pycolmap.Track()
+            for image_id, idx in elements:
+                track.add_element(image_id, idx)
+            rec.add_point3D(X[j], track)
+    return rec

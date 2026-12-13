@@ -69,15 +69,21 @@ cannot determine well: focal length, lens model and camera tilt.
   depth, its score against the reference went down.
 
 Why the third scene goes wrong: its flight barely changes height (7 m, against
-111 m on AMvalley01), so focal length is weakly fixed, and the photos alone
-prefer a value 1.7 percent too long. Accurate camera positions held tightly
-override that (RTK GPS gives the right depth); consumer GPS cannot. The pipeline
-now measures this weakness and warns (see the README).
+111 m on AMvalley01), so focal length is weakly fixed. It follows the optical
+centre, which the flight also fixes loosely and which comes out about 4 px from
+where the stronger flights put it. Holding the centre at a stronger flight's
+value, or holding the camera positions tightly to RTK GPS, gives the right depth.
+The pipeline now measures this weakness and warns (see the README).
 
-Ideas not yet tried, in the order I would try them: find what makes the photos
-prefer the long focal length (a lens or timing effect that the RADIAL model
-misses); a slowly varying GPS error term in bundle adjustment; a few tilted
-views in every flight plan. Tilt priors from the drone's IMU (Inertial
+Separately, a third of the reprojection error is a radial wiggle that the
+two term lens model cannot follow. Modelling it lowers the error by about a
+fifth but does not move the focal length.
+
+Ideas not yet tried, in the order I would try them: find what pushes the optical
+centre on weak flights (one candidate: the lens distortion centre differing from
+the optical centre, which COLMAP's models tie together); a radial lens model
+that follows the measured wiggle, checked on poses; a slowly varying GPS error
+term in bundle adjustment; a few tilted views in every flight plan. Tilt priors from the drone's IMU (Inertial
 Measurement Unit) were analysed and rejected: at consumer accuracy they add
 nothing measurable.
 

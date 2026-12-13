@@ -55,14 +55,12 @@ def _observations(rec, cam_id):
     return ids, R, C, np.array(X).reshape(-1, 3), np.array(cams, int), np.array(pts, int)
 
 
-def focal_uncertainty(rec, gps_sigma=None, refine_principal_point=True,
-                      refine_extra_params=True, pixel_sigma=None, max_images=1500):
-    """Standard deviation of focal length in percent, or None when it cannot be
-    computed (several cameras, too many images, too few points).
-
-    gps_sigma: (horizontal, vertical) meters of the position priors, or None
-    for a model without them. pixel_sigma defaults to the model's mean
-    reprojection error converted to a per axis standard deviation."""
+def intrinsics_covariance(rec, gps_sigma=None, refine_principal_point=True,
+                          refine_extra_params=True, pixel_sigma=None, max_images=1500):
+    """(indices of the free camera parameters, their covariance matrix) under the
+    same assumptions as focal_uncertainty, or None when it cannot be computed.
+    The covariance between focal length and optical centre says how far an
+    error in the centre drags the focal length."""
     if len(rec.cameras) != 1:
         return None
     cam_id, cam = next(iter(rec.cameras.items()))
@@ -144,10 +142,62 @@ def focal_uncertainty(rec, gps_sigma=None, refine_principal_point=True,
         S[b:b + 3, b:b + 3] += np.eye(3) / 1e2               # 10 rad: gauge only
         S[b + 3:b + 6, b + 3:b + 6] += np.diag(1.0 / pos ** 2)
     try:
-        cov = np.linalg.inv(S)
+        cov = np.linalg.inv(S)[:n_intr, :n_intr]
     except np.linalg.LinAlgError:
-        return float('inf')
-    var = cov[focal_col, focal_col]
+        cov = np.full((n_intr, n_intr), np.inf)
+    return free, cov
+
+
+def focal_uncertainty(rec, gps_sigma=None, refine_principal_point=True,
+                      refine_extra_params=True, pixel_sigma=None, max_images=1500):
+    """Standard deviation of focal length in percent, or None when it cannot be
+    computed (several cameras, too many images, too few points).
+
+    gps_sigma: (horizontal, vertical) meters of the position priors, or None
+    for a model without them. pixel_sigma defaults to the model's mean
+    reprojection error converted to a per axis standard deviation."""
+    out = intrinsics_covariance(rec, gps_sigma, refine_principal_point, refine_extra_params,
+                                pixel_sigma, max_images)
+    if out is None:
+        return None
+    free, cov = out
+    var = cov[0, 0]
     if not np.isfinite(var) or var < 0:
         return float('inf')
-    return float(100 * np.sqrt(var) / params[cam.focal_length_idxs()[0]])
+    return float(100 * np.sqrt(var) / rec.cameras[next(iter(rec.cameras))].params[free[0]])
+
+
+def summary(rec, gps_sigma=None, refine_principal_point=True, refine_extra_params=True,
+            **kwargs):
+    """Focal length standard deviation (percent) and, if the optical centre is
+    free, the percent change of focal length per pixel of centre error, from
+    one covariance. (None, None) when it cannot be computed."""
+    out = intrinsics_covariance(rec, gps_sigma, refine_principal_point, refine_extra_params,
+                                **kwargs)
+    if out is None:
+        return None, None
+    free, cov = out
+    cam = rec.cameras[next(iter(rec.cameras))]
+    var = cov[0, 0]
+    sigma = (float(100 * np.sqrt(var) / cam.params[free[0]])
+             if np.isfinite(var) and var >= 0 else float('inf'))
+    pull = None
+    if refine_principal_point and np.isfinite(cov).all():
+        centre = [free.index(k) for k in cam.principal_point_idxs()]
+        slope = np.linalg.solve(cov[np.ix_(centre, centre)], cov[np.ix_(centre, [0])]).ravel()
+        pull = [float(v) for v in 100 * slope / cam.params[free[0]]]
+    return sigma, pull
+
+
+def centre_pull(rec, **kwargs):
+    """Percent change of focal length per pixel of error in the optical centre
+    (x, y), from the covariance: how far the focal length follows the centre when
+    nothing else in the images objects. None if the centre is not free."""
+    out = intrinsics_covariance(rec, refine_principal_point=True, **kwargs)
+    if out is None:
+        return None
+    free, cov = out
+    cam = rec.cameras[next(iter(rec.cameras))]
+    centre = [free.index(k) for k in cam.principal_point_idxs()]
+    slope = np.linalg.solve(cov[np.ix_(centre, centre)], cov[np.ix_(centre, [0])]).ravel()
+    return 100 * slope / cam.params[free[0]]
