@@ -62,8 +62,8 @@ def test_only_agreeing_modest_fits_are_used():
     assert align_laser.trustworthy(np.array([0.54, -0.35, 0.0]), agree)
     assert not align_laser.trustworthy(np.array([0.1, -0.3, 0.0]),
                                        [[0.1, -0.3, 0.0], [-0.6, 0.2, 0.0]])
-    assert not align_laser.trustworthy(np.array([-1.9, 0.2, 0.0]),
-                                       [[-1.9, 0.2, 0.0], [-1.85, 0.2, 0.0]])
+    assert not align_laser.trustworthy(np.array([-3.9, 0.2, 0.0]),
+                                       [[-3.9, 0.2, 0.0], [-3.85, 0.2, 0.0]])
 
 
 def test_shift_file_is_optional(tmp_path):

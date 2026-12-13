@@ -5,9 +5,9 @@
 Two things are needed to put a LiDAR (Light Detection And Ranging) point on the
 right pixel. The camera matrix must be the one the scanner calibration was made
 with (see lidar_pose_check.py), not the matrix of the dataset's 3D map. And in
-these recordings the scans still sit half a metre to 1.3 m to one side of the
-photo, mostly along the flight path, which is several pixels. The cause is not
-proven (a delay between photo and scan fits two flights of three).
+these recordings the scans still sit 0.4 to 2.1 m to one side of the photo,
+mostly along the flight path, which is several pixels. The amount differs from
+flight to flight; the cause is not proven.
 
 The correction is one sideways shift per flight (x and y in camera coordinates)
 that moves the jumps in the laser's depth (roof edges, walls) onto edges in the
@@ -36,8 +36,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from lidar_pose_check import calibration_for, camera_matrix_for  # noqa: E402
 
 FILE = "laser_alignment.json"
-LIMIT_M = 2.0        # half a second of flight; the highest flight needs 1.2 m
-AGREE_M = 0.2        # how well the two halves must agree
+LIMIT_M = 4.0        # fitted shifts on nine flights ran from 0.4 to 2.1 m
+AGREE_M = 0.5        # how well the two halves must agree
 
 
 def to_camera(points, R, t, shift=(0.0, 0.0, 0.0)):

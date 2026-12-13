@@ -42,7 +42,7 @@ default scores 93.3).
 | 8 source views instead of 4 | Pixelwise view selection (COLMAP) | 7 percent lower median error on the same pixels, but fewer pixels and twice the second pass time. Not used |
 | Shadow lengths as a second height ruler | Sun angle photogrammetry | Reads height scale with about 2 percent noise and 2 to 4 percent bias on one scene. Catches large errors, **too coarse** to correct a 2 percent one. A check, not in the pipeline |
 | Deep depth prior, geometric verification | MP-SfM, foundation depth models | **No gain** on real data against LiDAR (measured before the laser test was repaired, not rerun). Optional |
-| Warn when the flight fixes focal length weakly | Photogrammetric network design (precision from the normal equations) | **Kept.** Flags the one scene with a 1.7 percent focal error, not the two good ones. Threshold from three flights |
+| Warn when the flight fixes focal length weakly | Photogrammetric network design (precision from the normal equations) | **Kept.** On nine flights it flags the three with a 1.7 to 1.9 percent focal error and none of the six within 0.8 percent; threshold (0.05 percent) fitted to those flights |
 | Camera tilt priors from the IMU and gimbal | Aerial triangulation with direct georeferencing | **Not built.** No measurable effect at consumer accuracy (0.5 to 1 degree) |
 | Distortion centre separate from the optical centre | Decentred lens models | **Rejected.** Lands 12 to 43 px off, differently per flight; no depth gain |
 
@@ -69,8 +69,10 @@ cannot determine well: focal length, lens model and camera tilt.
   length the reference is not a neutral judge: when we fixed the third scene's
   depth, its score against the reference went down.
 
-Why the third scene goes wrong: its flight barely changes height (7 m, against
-111 m on AMvalley01), so focal length is weakly fixed. It follows the optical
+Why the town scene goes wrong: over flat ground, with little change of height,
+focal length is weakly fixed. Six more flights confirm it belongs to the place:
+all three town flights are about 1.8 percent too deep, while the island flights,
+which change height just as little but fly over hills, are not. It follows the optical
 centre, which the flight also fixes loosely and which comes out about 4 px from
 where the stronger flights put it. Holding the centre at a stronger flight's
 value, or holding the camera positions tightly to RTK GPS, gives the right depth.

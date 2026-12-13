@@ -17,10 +17,11 @@ SfM below means structure from motion, GPS means Global Positioning System.
 - **The drone's laser scanner agrees that stock COLMAP is wrong**: its ground is
   9 to 26 percent too far away. aerosfm is within 1.7 percent on the worst scene
   and within 0.4 percent on the other two.
-- **The weak point is focal length on straight down flights.** Reusing a camera
-  calibration from another flight removes most of that error
-  ([below](#reuse-a-camera-calibration)), and the pipeline now warns when a
-  flight is too weak to fix it ([below](#weak-focal-length-warning)).
+- **The weak point is focal length over flat ground.** On six more flights
+  ([below](#six-more-flights)), all three over the flat town come out 1.7 to 1.9
+  percent too deep; the six over hills or valleys are within 0.8 percent. The
+  pipeline warns on all three town flights, and reusing a camera calibration
+  from a hilly flight fixes them ([below](#reuse-a-camera-calibration)).
 - **Do not read too much into small score differences.** The reference poses
   share some of the same weaknesses ([below](#check-against-the-laser-scanner)).
 - This is **not** a claim against large GPU (graphics processing unit) models
@@ -61,6 +62,53 @@ Read these with care:
 - 80 image subsets of three scenes from one drone and camera is a narrow test.
 - The checks further down were done afterwards on all three scenes, so none of
   them is an untouched test scene any more.
+
+### Six more flights
+
+Later, six more flights from the same drone (AMtown02/03, HKisland02/03,
+AMvalley02/03) were run once with the pipeline as it stood, same 80 photo
+selection rule. COLMAP baselines were not run on them.
+
+| Flight | Height range | Focal uncertainty | Depth vs laser | Warns | AUC@5 | ATE |
+|---|---|---|---|---|---|---|
+| AMtown01 | 7 m | 0.158% | 1.017 | yes | 93.3 | 0.33 m |
+| AMtown02 | 4 m | 0.094% | 1.018 | yes | 93.4 | 0.36 m |
+| AMtown03 | 5 m | 0.077% | 1.019 | yes | 92.1 | 0.41 m |
+| HKisland01 | 4 m | 0.027% | 1.003 | no | 91.2 | 0.22 m |
+| HKisland02 | 5 m | 0.012% | 1.008 | no | 90.5 | 0.36 m |
+| HKisland03 | 5 m | 0.008% | 1.006 | no | 83.5 | 0.33 m |
+| AMvalley01 | 112 m | 0.010% | 1.000 | no | 88.1 | 0.18 m |
+| AMvalley02 | 99 m | 0.006% | 1.001 | no | 84.3 | 0.16 m |
+| AMvalley03 | 100 m | 0.006% | 1.004 | no | 94.9 | 0.17 m |
+
+- **The focal error belongs to the town, not to one flight.** All three town
+  flights solve to 1463 to 1466 pixels and come out about 1.8 percent too deep;
+  every other flight solves to 1436 to 1443. Height range is not what separates
+  them: the island flights barely change height either. The likely difference is
+  that the town is flat and the island is hilly, which gives depth variation
+  inside every photo.
+- **The warning threshold was lowered from 0.1 to 0.05 percent after these
+  flights**: at 0.1 the pipeline missed two of the three town flights. 0.05 sits
+  between the worst good flight (0.027) and the best bad one (0.077), but it was
+  chosen after seeing them, so it is fitted, not tested.
+- Dense stereo, 10 views each, the same laser pixels before and after
+  (single pass, then the cross view check and median filter):
+
+| Flight | Median error | Within 1% | Error beside depth jumps |
+|---|---|---|---|
+| AMtown01 (tuning) | 0.31 to 0.25 m | 74% to 76% | 0.59 to 0.50 m |
+| AMtown02 | 0.40 to 0.36 m | 69% to 72% | 0.65 to 0.57 m |
+| AMtown03 | 0.39 to 0.34 m | 70% to 73% | 0.71 to 0.63 m |
+| HKisland01 | 0.32 to 0.28 m | 84% to 87% | 0.43 to 0.36 m |
+| HKisland02 | 0.36 to 0.33 m | 80% to 82% | 0.56 to 0.50 m |
+| HKisland03 | 0.40 to 0.37 m | 77% to 79% | 0.60 to 0.55 m |
+| AMvalley01 | 0.39 to 0.36 m | 83% to 84% | 0.59 to 0.53 m |
+| AMvalley02 | 0.38 to 0.35 m | 90% to 91% | 0.59 to 0.55 m |
+| AMvalley03 | 0.36 to 0.32 m | 92% to 94% | 0.56 to 0.51 m |
+
+  Every flight improves, by 7 to 12 percent on the eight that played no part in
+  tuning. The share of laser pixels with a depth drops by up to 4 points on
+  single maps (fusion recovers it, see below).
 
 ### Check against the laser scanner
 
@@ -198,26 +246,33 @@ Two things were wrong:
 
 1. The scans were projected with the camera matrix of the dataset's 3D map. The
    scanner calibration belongs to a different, lab measured matrix.
-2. With the right matrix, the scans still sat 8 to 14 pixels from the photo
-   edges. `benchmarks/align_laser.py` fits one sideways shift per flight (0.5 to
-   1.3 m, mostly along the flight path) from image edges and laser depth jumps
-   alone.
+2. With the right matrix, the scans still sat several pixels from the photo
+   edges. `benchmarks/align_laser.py` fits one sideways shift per flight, mostly
+   along the flight path, from image edges and laser depth jumps alone.
 
-Depth maps, which the fit never sees, agree with the result (10 views each,
-median depth error of the earlier stereo, offset removed):
+Depth maps, which the fit never sees, agree with the result on all nine flights
+(10 views each, median depth error of the single pass stereo, offset removed):
 
-| Flight | Map's matrix | Lab matrix | Lab matrix + shift |
-|---|---|---|---|
-| AMtown01 | 0.38 m | 0.34 m | 0.32 m |
-| HKisland01 | 0.37 m | 0.36 m | 0.33 m |
-| AMvalley01 | 0.45 m | 0.49 m | 0.39 m |
+| Flight | Shift | Map's matrix | Lab matrix | Lab matrix + shift |
+|---|---|---|---|---|
+| AMtown01 | 0.55 m | 0.38 m | 0.34 m | 0.32 m |
+| AMtown02 | 1.00 m | 0.54 m | 0.51 m | 0.42 m |
+| AMtown03 | 1.21 m | 0.54 m | 0.51 m | 0.40 m |
+| HKisland01 | 0.46 m | 0.37 m | 0.36 m | 0.33 m |
+| HKisland02 | 0.93 m | 0.41 m | 0.43 m | 0.37 m |
+| HKisland03 | 1.42 m | 0.45 m | 0.47 m | 0.41 m |
+| AMvalley01 | 1.26 m | 0.45 m | 0.49 m | 0.39 m |
+| AMvalley02 | 2.16 m | 0.51 m | 0.58 m | 0.38 m |
+| AMvalley03 | 2.01 m | 0.46 m | 0.53 m | 0.36 m |
 
-The cause is not proven. On AMtown01 and HKisland01 a delay of about 0.13
-seconds between photo and scan fits, and shifting the scans also makes scans from
-opposite flight lines agree better. AMvalley01 does not fit that story: it needs
-twice the delay, the shift makes its opposite lines agree worse, and it passed
-only after the search limit was widened from 1.5 to 2 m (decided after looking
-at the depth maps). Treat its laser numbers with more caution.
+The shift differs from flight to flight, 0.46 to 2.16 m, so it is not one fixed
+delay or one fixed calibration error. Its cause is not proven. The fitting rules
+were loosened twice after looking at results: the search limit from 1.5 to 2 m
+(for AMvalley01) and then to 4 m, and the agreement needed between the two
+halves of the photos from 0.2 to 0.5 m (three new flights were rejected under
+the old rules, yet their depth maps improved by 0.10 to 0.20 m with the shift).
+Absolute laser numbers in this README carry that uncertainty. Comparisons
+between two depth methods on the same laser pixels do not depend on it much.
 
 A first attempt corrected the offset with a small rotation instead. It looked
 good on image edges but tilted the laser depths, and the depth maps rejected it.
@@ -235,40 +290,37 @@ Full pipeline runs, self calibrated first, reused second:
 | AMtown01 (HKisland01) | 1.017 → **1.001** | 93.3 → 85.6 | 0.33 → 0.39 m |
 | HKisland01 (AMvalley01) | 1.003 → 1.003 | 91.2 → 91.5 | 0.22 → 0.24 m |
 | AMvalley01 (HKisland01) | 1.000 → 1.001 | 88.1 → 87.8 | 0.18 → 0.25 m |
+| AMtown02 (HKisland01) | 1.018 → **1.002** | 93.4 → 87.7 | 0.36 → 0.41 m |
+| AMtown03 (HKisland01) | 1.019 → **1.000** | 92.1 → 87.6 | 0.41 → 0.44 m |
 
-On AMtown01 the depth gets much better while the score against the reference gets
+On the town flights the depth gets much better while the score against the reference gets
 worse. The reference lists a focal length near 1470 pixels for every scene, so it
 rewards the long focal length. The laser is the better judge of scale.
 
 Rules for using it:
 
 - Same camera, same lens setting, same image size. The size is checked.
-- Calibrate on a flight with lines flown in different directions, and **check it**:
-  a single self calibration can be wrong (AMtown01 was). Compare two or three
-  flights and take the value they agree on, and do not calibrate on a flight
-  that got the weak focal length warning.
+- Calibrate on a flight that does **not** get the weak focal length warning,
+  ideally over hilly ground. Do not trust agreement between flights over the
+  same place: all three town flights agree on the same wrong focal length.
 
 ### Weak focal length warning
 
 After the sparse model is finished, the pipeline works out how firmly the flight
 fixes the focal length (`aerosfm/focal_check.py`): the standard deviation it
 would have from random pixel and GPS noise alone, computed on the real cameras
-and point tracks. Above 0.1 percent it warns. The number is in `report.json` as
-`focal_uncertainty_pct`.
-
-| Flight | Uncertainty from noise | Actual focal error (laser) | Warning |
-|---|---|---|---|
-| AMtown01 | 0.16% | about 1.7% | yes |
-| HKisland01 | 0.03% | about 0.3% | no |
-| AMvalley01 | 0.01% | 0.0% | no |
+and point tracks. Above 0.05 percent it warns. The number is in `report.json` as
+`focal_uncertainty_pct`. Results on nine flights are in
+[Six more flights](#six-more-flights): it flags the three that are 1.7 to 1.9
+percent off and none of the six within 0.8 percent, with a threshold fitted to
+those same flights.
 
 The real error can be many times the number, because small errors the model does
 not describe (lens, timing) move a weakly fixed focal length freely. On AMtown01
 the photos alone prefer a focal length 1.7 percent too long: with the true camera
 positions loosely weighted (2 m), adjustment goes to 1466 pixels and a depth
 ratio of 1.017 while the cameras move only 0.4 m. Held tightly (3 cm), the same
-positions give 1442 pixels and 1.000. The 0.1 percent threshold comes from three
-flights, so treat it as provisional.
+positions give 1442 pixels and 1.000.
 
 What helps a weak flight, from the same calculation: a reused calibration, RTK
 GPS held tightly, or tilted views. A second flying height helps only with RTK
@@ -427,6 +479,7 @@ compares the dense cloud with the true surfaces.
 
 ```bash
 python benchmarks/fetch_data.py AMtown01 HKisland01 AMvalley01 --out data/
+# the six later flights: AMtown02 AMtown03 HKisland02 HKisland03 AMvalley02 AMvalley03
 python benchmarks/run_benchmark.py data/AMtown01 --out runs/AMtown01
 python benchmarks/align_laser.py data/AMtown01      # once per flight, before eval_dense
 python benchmarks/eval_dense.py data/AMtown01 runs/AMtown01/aerosfm/sparse --out runs/dense

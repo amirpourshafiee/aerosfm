@@ -11,9 +11,9 @@ focal_uncertainty() answers the question from the finished model itself: the
 standard deviation of focal length that bundle adjustment would have if the
 only errors were random pixel noise and random GPS noise (a linearized,
 Fisher information estimate on the real cameras and point tracks). It is a
-lower bound on the real error, not an estimate of it. On the test flights the
-real error was about 8 times larger where the bound was 0.16 percent, and
-within the noise where it was 0.03 percent or less.
+lower bound on the real error, not an estimate of it. On nine test flights the
+real error was 1.7 to 1.9 percent where the bound was 0.077 to 0.158 percent,
+and at most 0.8 percent where it was 0.027 percent or less.
 
 Poses are perturbed in the world frame, x_cam = R Exp(d) (X - C), with points
 eliminated by the Schur complement.
@@ -23,7 +23,9 @@ import pycolmap
 import scipy.sparse as sp
 
 # Above this (percent), heights should not be trusted to the percent level.
-WEAK_FOCAL_PCT = 0.1
+# Set from nine flights: the three that came out 1.7 to 1.9 percent too deep
+# scored 0.077 to 0.158, the six within 0.8 percent scored 0.027 or less.
+WEAK_FOCAL_PCT = 0.05
 
 
 def _skew(v):
