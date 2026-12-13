@@ -67,7 +67,7 @@ Read these with care:
 
 Later, six more flights from the same drone (AMtown02/03, HKisland02/03,
 AMvalley02/03) were run once with the pipeline as it stood, same 80 photo
-selection rule. COLMAP baselines were not run on them.
+selection rule. COLMAP baselines were run on them afterwards (table below).
 
 | Flight | Height range | Focal uncertainty | Depth vs laser | Warns | AUC@5 | ATE |
 |---|---|---|---|---|---|---|
@@ -80,6 +80,44 @@ selection rule. COLMAP baselines were not run on them.
 | AMvalley01 | 112 m | 0.010% | 1.000 | no | 88.1 | 0.18 m |
 | AMvalley02 | 99 m | 0.006% | 1.001 | no | 84.3 | 0.16 m |
 | AMvalley03 | 100 m | 0.006% | 1.004 | no | 94.9 | 0.17 m |
+
+COLMAP baselines on the same six flights (same 80 photos and degraded GPS as
+above, one run each):
+
+| Flight | Method | AUC@1 | AUC@3 | AUC@5 | Rotation | ATE | Focal | Seconds |
+|---|---|---|---|---|---|---|---|---|
+| AMtown02 | aerosfm | 67.2 | 89.1 | 93.4 | 0.29° | 0.36 m | 1463 | 413 |
+| | COLMAP tuned | 68.5 | 89.5 | 93.7 | 0.29° | 0.38 m | 1465 | 822 |
+| | COLMAP stock | 0.8 | 16.2 | 36.8 | 3.26° | 2.19 m | 1563 | 798 |
+| AMtown03 | aerosfm | 60.4 | 86.8 | 92.1 | 0.35° | 0.41 m | 1466 | 388 |
+| | COLMAP tuned | 60.0 | 86.7 | 92.0 | 0.36° | 0.49 m | 1468 | 808 |
+| | COLMAP stock | 0.5 | 21.2 | 45.7 | 2.66° | 1.80 m | 1531 | 789 |
+| HKisland02 | aerosfm | 54.9 | 84.2 | 90.5 | 0.41° | 0.36 m | 1443 | 447 |
+| | COLMAP tuned | 57.7 | 85.2 | 91.1 | 0.38° | 0.36 m | 1444 | 784 |
+| | COLMAP stock | 4.1 | 45.3 | 65.5 | 1.34° | 1.92 m | 1621 | 853 |
+| HKisland03 | aerosfm | 36.6 | 73.0 | 83.5 | 0.58° | 0.33 m | 1443 | 631 |
+| | COLMAP tuned | 36.6 | 73.0 | 83.5 | 0.58° | 0.33 m | 1443 | 796 |
+| | COLMAP stock | 5.0 | 42.1 | 63.2 | 1.39° | 2.06 m | 1543 | 887 |
+| AMvalley02 | aerosfm | 48.5 | 76.9 | 84.3 | 0.42° | 0.16 m | 1439 | 706 |
+| | COLMAP tuned | 48.4 | 76.8 | 84.3 | 0.42° | 0.16 m | 1438 | 1137 |
+| | COLMAP stock | 2.8 | 29.9 | 51.7 | 1.43° | 3.81 m | 1520 | 1153 |
+| AMvalley03 | aerosfm | 74.4 | 91.4 | 94.9 | 0.24° | 0.17 m | 1440 | 665 |
+| | COLMAP tuned | 74.3 | 91.4 | 94.9 | 0.24° | 0.17 m | 1439 | 1107 |
+| | COLMAP stock | 5.7 | 43.0 | 63.6 | 0.98° | 3.27 m | 1511 | 959 |
+
+- **Tuned COLMAP matches aerosfm on accuracy.** AUC@5 differs by 0.6 points or
+  less on every flight, which is a tie at one run each. The largest gap is
+  HKisland02, where tuned COLMAP is ahead on AUC@1 (57.7 against 54.9). aerosfm
+  does not beat a correctly configured COLMAP on camera pose.
+- **aerosfm is faster, not more accurate:** 1.3 to 2.1 times quicker on these
+  runs. Timings are single runs on a shared 2 core machine, so treat them as
+  rough.
+- **Stock COLMAP fails on all six**, as on the first three: focal length 1511 to
+  1621 pixels against 1438 to 1468, and AUC@5 of 37 to 66.
+- **The town focal bias is not specific to aerosfm.** Tuned COLMAP solves the
+  same focal length on the town flights (1465 and 1468), so it carries the same
+  roughly 1.8 percent depth error. This is inferred from the focal length;
+  dense depth was not run on the COLMAP models.
 
 - **The focal error belongs to the town, not to one flight.** All three town
   flights solve to 1463 to 1466 pixels and come out about 1.8 percent too deep;
