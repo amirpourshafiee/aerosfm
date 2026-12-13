@@ -19,7 +19,8 @@ SfM below means structure from motion, GPS means Global Positioning System.
   and within 0.4 percent on the other two.
 - **The weak point is focal length on straight down flights.** Reusing a camera
   calibration from another flight removes most of that error
-  ([below](#reuse-a-camera-calibration)).
+  ([below](#reuse-a-camera-calibration)), and the pipeline now warns when a
+  flight is too weak to fix it ([below](#weak-focal-length-warning)).
 - **Do not read too much into small score differences.** The reference poses
   share some of the same weaknesses ([below](#check-against-the-laser-scanner)).
 - This is **not** a claim against large GPU (graphics processing unit) models
@@ -243,8 +244,41 @@ Rules for using it:
 
 - Same camera, same lens setting, same image size. The size is checked.
 - Calibrate on a flight with lines flown in different directions, and **check it**:
-  a single self calibration can be wrong (AMtown01 was) with no warning. Compare
-  two or three flights and take the value they agree on.
+  a single self calibration can be wrong (AMtown01 was). Compare two or three
+  flights and take the value they agree on, and do not calibrate on a flight
+  that got the weak focal length warning.
+
+### Weak focal length warning
+
+After the sparse model is finished, the pipeline works out how firmly the flight
+fixes the focal length (`aerosfm/focal_check.py`): the standard deviation it
+would have from random pixel and GPS noise alone, computed on the real cameras
+and point tracks. Above 0.1 percent it warns. The number is in `report.json` as
+`focal_uncertainty_pct`.
+
+| Flight | Uncertainty from noise | Actual focal error (laser) | Warning |
+|---|---|---|---|
+| AMtown01 | 0.16% | about 1.7% | yes |
+| HKisland01 | 0.03% | about 0.3% | no |
+| AMvalley01 | 0.01% | 0.0% | no |
+
+The real error can be many times the number, because small errors the model does
+not describe (lens, timing) move a weakly fixed focal length freely. On AMtown01
+the photos alone prefer a focal length 1.7 percent too long: with the true camera
+positions loosely weighted (2 m), adjustment goes to 1466 pixels and a depth
+ratio of 1.017 while the cameras move only 0.4 m. Held tightly (3 cm), the same
+positions give 1442 pixels and 1.000. The 0.1 percent threshold comes from three
+flights, so treat it as provisional.
+
+What helps a weak flight, from the same calculation: a reused calibration, RTK
+GPS held tightly, or tilted views. A second flying height helps only with RTK
+GPS: with consumer GPS, focal length and all depths can grow together while the
+cameras shift in height by a fraction of a metre, which the GPS cannot see.
+
+**Attitude priors would not help.** A prior on camera tilt from the drone's IMU
+(Inertial Measurement Unit) and gimbal of 0.5 to 1 degree, typical for a
+consumer drone, leaves the AMtown01 number unchanged; even 0.05 degrees only
+lowers it from 0.20 to 0.13 percent. So they were not built.
 
 ### Shadow check on heights
 
@@ -317,7 +351,7 @@ aerosfm photos/ --out result/ --dense
 
 Outputs: `result/sfm/sparse/` (COLMAP model), `result/sfm/camera.json` (solved
 camera), `result/sfm/report.json` (timings, warnings, whether the optical centre
-was solved), `result/map/`.
+was solved, how firmly the focal length is fixed), `result/map/`.
 
 Try it with no drone:
 

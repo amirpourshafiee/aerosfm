@@ -42,6 +42,8 @@ default scores 93.3).
 | 8 source views instead of 4 | Pixelwise view selection (COLMAP) | 7 percent lower median error on the same pixels, but fewer pixels and twice the second pass time. Not used |
 | Shadow lengths as a second height ruler | Sun angle photogrammetry | Reads height scale with about 2 percent noise and 2 to 4 percent bias on one scene. Catches large errors, **too coarse** to correct a 2 percent one. A check, not in the pipeline |
 | Deep depth prior, geometric verification | MP-SfM, foundation depth models | **No gain** on real data against LiDAR (measured before the laser test was repaired, not rerun). Optional |
+| Warn when the flight fixes focal length weakly | Photogrammetric network design (precision from the normal equations) | **Kept.** Flags the one scene with a 1.7 percent focal error, not the two good ones. Threshold from three flights |
+| Camera tilt priors from the IMU and gimbal | Aerial triangulation with direct georeferencing | **Not built.** No measurable effect at consumer accuracy (0.5 to 1 degree) |
 
 Differences of about 1 point or less are within run to run noise; treat them as
 ties. The "essential" and "hurt" rows are far outside it.
@@ -66,10 +68,18 @@ cannot determine well: focal length, lens model and camera tilt.
   length the reference is not a neutral judge: when we fixed the third scene's
   depth, its score against the reference went down.
 
-Ideas not yet tried, in the order I would try them: tilt and heading from the
-drone's IMU (Inertial Measurement Unit) and gimbal as priors; a slowly varying
-GPS error term in bundle adjustment; a few cross lines or oblique views in every
-flight plan.
+Why the third scene goes wrong: its flight barely changes height (7 m, against
+111 m on AMvalley01), so focal length is weakly fixed, and the photos alone
+prefer a value 1.7 percent too long. Accurate camera positions held tightly
+override that (RTK GPS gives the right depth); consumer GPS cannot. The pipeline
+now measures this weakness and warns (see the README).
+
+Ideas not yet tried, in the order I would try them: find what makes the photos
+prefer the long focal length (a lens or timing effect that the RADIAL model
+misses); a slowly varying GPS error term in bundle adjustment; a few tilted
+views in every flight plan. Tilt priors from the drone's IMU (Inertial
+Measurement Unit) were analysed and rejected: at consumer accuracy they add
+nothing measurable.
 
 ## Deliberately left out
 

@@ -11,7 +11,7 @@ import time
 
 import numpy as np
 
-from . import features, mapping, pairs as pairing, subpixel
+from . import features, focal_check, mapping, pairs as pairing, subpixel
 
 
 @dataclasses.dataclass
@@ -27,6 +27,7 @@ class Config:
     focal_px: float = None               # known focal length, if any
     camera_params: tuple = None          # full calibration for camera_model, held fixed
     min_tilt_spread: float = 1.5         # degrees; below, focal is not observable
+    weak_focal_pct: float = focal_check.WEAK_FOCAL_PCT  # warn above this focal uncertainty
     gps_bundle_adjustment: bool = True
     refine_rounds: int = 2               # 0 skips the final adjustment
     retriangulate: bool = False          # rebuild all points before each round
@@ -120,6 +121,28 @@ def _refine(rec, db, image_dir, work, anchor, free_centre, refine_focal, cfg, lo
     return out, history, free_centre
 
 
+def _check_focal(rec, report, refine_focal, free_centre, cfg, gps_sigma, log):
+    """Record how firmly the flight fixes the solved focal length, and warn if
+    it does not. Skipped when the focal length was held."""
+    report["focal_uncertainty_pct"] = None
+    if not refine_focal:
+        return
+    sigma = focal_check.focal_uncertainty(rec, gps_sigma, refine_principal_point=free_centre,
+                                          refine_extra_params=cfg.camera_params is None)
+    report["focal_uncertainty_pct"] = sigma
+    log("[camera] focal length uncertainty from geometry alone: "
+        + ("not computed" if sigma is None else f"{sigma:.3f}%"))
+    already = any("focal length" in w for w in report["warnings"])
+    if sigma is not None and sigma > cfg.weak_focal_pct and not already:
+        report["warnings"].append(
+            f"this flight fixes the focal length only weakly (+-{sigma:.2f}% from noise "
+            "alone; small model errors can add several times that), so heights and "
+            "distances may be off by a few percent. Reuse a calibration from another "
+            "flight (--camera), use RTK GPS (--gps-sigma), or tilt the camera in part "
+            "of the flight. Flying at two heights helps only with RTK GPS.")
+        log("[warning] " + report["warnings"][-1])
+
+
 def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, log=print):
     """Returns (pycolmap.Reconstruction, report dict). names are in capture
     order; priors maps name to an ENU position in meters."""
@@ -192,6 +215,8 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
     if georeferenced and anchor is None:
         mapping.georeference(rec, priors)
     report["principal_point_refined"] = free_centre
+    _check_focal(rec, report, refine_focal, free_centre, cfg,
+                 cfg.gps_sigma if anchor else None, log)
     report["timings"]["refinement"] = time.time() - start
     report["timings"]["total"] = time.time() - total
     report["registered"] = rec.num_reg_images()
