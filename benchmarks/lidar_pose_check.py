@@ -43,6 +43,23 @@ CALIBRATION = {
                  [-0.0025563, 0.0470454, -0.0513375]),
 }
 
+# Camera matrix (fx, fy, cx, cy) that each scanner calibration was made with, from
+# the same file. The dataset's photos are already undistorted, so the lens terms
+# listed there are not applied. Projecting scans with the matrix of the dataset's
+# 3D map instead puts them many pixels off.
+CAMERA = {
+    "AMtown": (1453.72, 1453.28, 1172.18, 1041.78),
+    "AMvalley": (1453.88, 1452.85, 1182.53, 1045.82),
+    "HKisland": (1444.43, 1444.34, 1177.8, 1043.6),
+}
+
+
+def camera_matrix_for(scene):
+    for prefix, (fx, fy, cx, cy) in CAMERA.items():
+        if scene.startswith(prefix):
+            return np.array([[fx, 0, cx], [0, fy, cy], [0, 0, 1.0]])
+    raise ValueError(f"no scanner calibration for scene {scene}")
+
 
 def calibration_for(scene):
     for prefix, (R, t) in CALIBRATION.items():

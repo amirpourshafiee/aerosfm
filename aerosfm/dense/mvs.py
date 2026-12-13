@@ -17,33 +17,60 @@ def _load():
 
 
 def patchmatch(ref, sources, K_ref, K_src, rel_poses, zmin, zmax, init=None,
-               iterations=4, seed=1):
+               iterations=4, seed=1, init_normal=None, source_depths=None,
+               geo_weight=0.2):
     """ref, sources: gray float32 in [0, 1], same size. rel_poses: (R, t) taking
     reference camera coordinates into each source camera.
-    Returns depth, normal, cost."""
+
+    source_depths: one depth map per source (0 = unknown) switches on the cross
+    view geometry check, weighted by geo_weight per pixel of disagreement.
+    init and init_normal together resume from an earlier result.
+    Returns depth, normal, cost (the image matching part alone)."""
     h, w = ref.shape
     f32 = lambda a: np.ascontiguousarray(a, np.float32)
     ref = f32(ref)
     src = f32(np.stack(sources))
     Kinv = np.linalg.inv(K_ref)
-    A = f32(np.stack([K @ R @ Kinv for K, (R, _) in zip(K_src, rel_poses)]))
-    b = f32(np.stack([K @ t for K, (_, t) in zip(K_src, rel_poses)]))
     # Array index (u, v) is pixel center (u + 0.5, v + 0.5).
     shift = np.array([[1, 0, 0.5], [0, 1, 0.5], [0, 0, 1.0]])
-    A = f32(np.stack([np.linalg.inv(shift) @ a @ shift for a in A]))
-    b = f32(b @ np.linalg.inv(shift).T)
+    unshift = np.linalg.inv(shift)
+    A = f32(np.stack([unshift @ K @ R @ Kinv @ shift for K, (R, _) in zip(K_src, rel_poses)]))
+    b = f32(np.stack([unshift @ K @ t for K, (_, t) in zip(K_src, rel_poses)]))
+    B = d = sdepth = None
+    if source_depths is not None:
+        B = f32(np.stack([unshift @ K_ref @ R.T @ np.linalg.inv(K) @ shift
+                          for K, (R, _) in zip(K_src, rel_poses)]))
+        d = f32(np.stack([-unshift @ K_ref @ R.T @ t for R, t in rel_poses]))
+        sdepth = f32(np.stack(source_depths))
     intr = f32([K_ref[0, 0], K_ref[1, 1], K_ref[0, 2] - 0.5, K_ref[1, 2] - 0.5])
     depth = np.zeros((h, w), np.float32)
     normal = np.zeros((h, w, 3), np.float32)
+    total = np.zeros((h, w), np.float32)
     cost = np.zeros((h, w), np.float32)
     init = None if init is None else f32(init)
+    init_normal = None if init_normal is None else f32(init_normal)
     ptr = lambda a: None if a is None else a.ctypes.data_as(ctypes.c_void_p)
     fn = _load().patchmatch
     fn.restype = None
     fn(ctypes.c_int(w), ctypes.c_int(h), ctypes.c_int(len(sources)), ptr(ref), ptr(src),
        ptr(A), ptr(b), ptr(intr), ctypes.c_float(zmin), ctypes.c_float(zmax), ptr(init),
-       ctypes.c_int(iterations), ctypes.c_uint(seed), ptr(depth), ptr(normal), ptr(cost))
+       ctypes.c_int(iterations), ctypes.c_uint(seed), ptr(depth), ptr(normal), ptr(total),
+       ptr(init_normal), ptr(sdepth), ptr(B), ptr(d), ctypes.c_float(geo_weight),
+       ptr(cost))
     return depth, normal, cost
+
+
+def median_filter(depth, radius=2):
+    """Median over a (2 radius + 1) square window, radius at most 4. Zeros are
+    holes: neither used nor filled."""
+    depth = np.ascontiguousarray(depth, np.float32)
+    out = np.empty_like(depth)
+    fn = _load().median_filter
+    fn.restype = None
+    ptr = lambda a: a.ctypes.data_as(ctypes.c_void_p)
+    fn(ctypes.c_int(depth.shape[1]), ctypes.c_int(depth.shape[0]), ptr(depth),
+       ctypes.c_int(radius), ptr(out))
+    return out
 
 
 def load_views(rec, image_dir, max_size=800):
@@ -111,29 +138,57 @@ def depth_range(view, xyz, margin=0.15):
 
 
 def depth_maps(rec, image_dir, max_size=800, sources=4, iterations=4, prior=None,
-               image_ids=None, log=lambda *_: None):
-    """Returns (views, maps) with maps[image_id] = dict(depth, cost, sources)."""
+               image_ids=None, log=lambda *_: None, geometric=True):
+    """Returns (views, maps) with maps[image_id] = dict(depth, cost, sources).
+
+    With geometric, a second and shorter pass also asks every depth to agree
+    with the source views' own first pass depth. That needs a first pass for
+    each source, including sources that are not in image_ids."""
     views = load_views(rec, image_dir, max_size)
     obs = sparse_observations(rec)
     wanted = list(image_ids) if image_ids is not None else sorted(views)
-    maps = {}
-    for n, i in enumerate(wanted):
-        v = views[i]
+
+    def neighbours(i):
         src = select_sources(rec, views, obs, i, sources)
-        if not src or len(obs[i][1]) < 30:
-            continue
-        zmin, zmax = depth_range(v, obs[i][1])
+        return src if len(obs[i][1]) >= 30 else []
+
+    chosen = {i: neighbours(i) for i in wanted}
+    if geometric:
+        for j in sorted({j for src in chosen.values() for j in src} - set(chosen)):
+            chosen[j] = neighbours(j)
+    chosen = {i: src for i, src in chosen.items() if src}
+
+    def match(i, **kw):
+        v, src = views[i], chosen[i]
         rel = []
         for j in src:
             R = views[j]["R"] @ v["R"].T
             rel.append((R, views[j]["t"] - R @ v["t"]))
-        init = prior(v, obs[i][1], zmin, zmax) if prior else None
-        depth, _, cost = patchmatch(v["gray"], [views[j]["gray"] for j in src], v["K"],
-                                    [views[j]["K"] for j in src], rel, zmin, zmax, init,
-                                    iterations, seed=i + 1)
+        zmin, zmax = depth_range(v, obs[i][1])
+        depth, normal, cost = patchmatch(v["gray"], [views[j]["gray"] for j in src], v["K"],
+                                         [views[j]["K"] for j in src], rel, zmin, zmax, **kw)
         depth[cost > 0.6] = 0
-        maps[i] = {"depth": depth, "cost": cost, "sources": src}
-        log(f"[dense] {n + 1}/{len(wanted)} {v['name']}")
+        return depth, normal, cost
+
+    first = {}
+    for n, i in enumerate(chosen):
+        v = views[i]
+        init = prior(v, obs[i][1], *depth_range(v, obs[i][1])) if prior else None
+        first[i] = match(i, init=init, iterations=iterations, seed=i + 1)
+        log(f"[dense] {n + 1}/{len(chosen)} {v['name']}")
+
+    maps = {}
+    todo = [i for i in wanted if i in first]
+    for n, i in enumerate(todo):
+        depth, normal, cost = first[i]
+        if geometric:
+            unknown = np.zeros_like(depth)
+            depth, _, cost = match(
+                i, init=depth, init_normal=normal, iterations=max(1, iterations // 2),
+                source_depths=[first[j][0] if j in first else unknown for j in chosen[i]],
+                seed=i + 1001)
+            log(f"[dense] cross view check {n + 1}/{len(todo)} {views[i]['name']}")
+        maps[i] = {"depth": median_filter(depth), "cost": cost, "sources": chosen[i]}
     return views, maps
 
 

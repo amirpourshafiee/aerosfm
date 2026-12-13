@@ -145,14 +145,83 @@ camera calibrated on HKisland01, a different flight.
 
 | Measure | Self calibrated | Reused calibration |
 |---|---|---|
-| Points | 4.7 million | 4.7 million |
-| LiDAR pixels that got a checked depth | 73% | 73% |
-| Overall depth scale offset | +1.6% (about 1.2 m) | +0.05% |
-| Median depth error | 1.21 m | **0.32 m** |
-| Median depth error after removing the scale offset | 0.33 m | 0.31 m |
-| Within 1% / 3% of LiDAR, offset removed | 74% / 90% | 74% / 90% |
+| Points | 4.5 million | 4.5 million |
+| LiDAR pixels that got a checked depth | 79% | 79% |
+| Overall depth scale offset | +1.5% (about 1.2 m) | +0.02% |
+| Median depth error | 1.19 m | **0.24 m** |
+| Median depth error after removing the scale offset | 0.25 m | 0.24 m |
+| Within 1% / 3% of LiDAR, offset removed | 78% / 91% | 78% / 91% |
 
-The dense step took 12 minutes on an idle 2 core machine.
+The run behind the second column took about 20 minutes on an idle 2 core
+machine, evaluation included.
+
+**Earlier versions of this table were wrong.** They reported 0.33 m and 0.31 m
+because the test put laser points on the wrong pixels; see
+[the next section](#lining-up-the-laser). With the repaired test, the earlier
+dense stereo scores 0.28 m on the self calibrated model and the current one
+0.25 m.
+
+### What the cross view check and median filter add
+
+Self calibrated AMtown01, all 80 views, after fusion:
+
+| Dense stereo | Checked pixels | Median error | Within 1% |
+|---|---|---|---|
+| Earlier: one pass | 73% | 0.28 m | 79% |
+| + median filter | 79% | 0.27 m | 78% |
+| + cross view check (default) | 79% | 0.25 m | 78% |
+
+The share within 1% drops slightly because harder pixels now survive fusion. On
+exactly the same laser pixels, the median error falls from 0.27 m to 0.23 m and
+the share within 1% rises from 80% to 81%.
+
+The settings were picked on 10 AMtown01 views. They were then run once on two
+other flights (10 views each, single depth maps before fusion):
+
+| Flight | Median error | Within 1% | Error beside depth jumps |
+|---|---|---|---|
+| HKisland01 | 0.33 to 0.28 m | 83% to 87% | 0.43 to 0.36 m |
+| AMvalley01 | 0.39 to 0.36 m | 83% to 84% | 0.59 to 0.53 m |
+
+The second pass costs about 40 percent more time. `--single-pass` skips it.
+
+Tried and left out: stronger edge weights inside the matching window (no gain),
+a color guided median (same result as a plain one), and 8 source views instead
+of 4 (about 7 percent lower median error on the same pixels, but 7 points
+fewer pixels and twice the second pass time).
+
+### Lining up the laser
+
+A laser test is only as good as the pixel each laser point is compared with.
+Two things were wrong:
+
+1. The scans were projected with the camera matrix of the dataset's 3D map. The
+   scanner calibration belongs to a different, lab measured matrix.
+2. With the right matrix, the scans still sat 8 to 14 pixels from the photo
+   edges. `benchmarks/align_laser.py` fits one sideways shift per flight (0.5 to
+   1.3 m, mostly along the flight path) from image edges and laser depth jumps
+   alone.
+
+Depth maps, which the fit never sees, agree with the result (10 views each,
+median depth error of the earlier stereo, offset removed):
+
+| Flight | Map's matrix | Lab matrix | Lab matrix + shift |
+|---|---|---|---|
+| AMtown01 | 0.38 m | 0.34 m | 0.32 m |
+| HKisland01 | 0.37 m | 0.36 m | 0.33 m |
+| AMvalley01 | 0.45 m | 0.49 m | 0.39 m |
+
+The cause is not proven. On AMtown01 and HKisland01 a delay of about 0.13
+seconds between photo and scan fits, and shifting the scans also makes scans from
+opposite flight lines agree better. AMvalley01 does not fit that story: it needs
+twice the delay, the shift makes its opposite lines agree worse, and it passed
+only after the search limit was widened from 1.5 to 2 m (decided after looking
+at the depth maps). Treat its laser numbers with more caution.
+
+A first attempt corrected the offset with a small rotation instead. It looked
+good on image edges but tilted the laser depths, and the depth maps rejected it.
+The pose check below uses the scans as published; applying the shift changes its
+depth ratios by less than 0.001.
 
 ### Reuse a camera calibration
 
@@ -191,16 +260,17 @@ height, so 1.000 means heights are right:
 
 | Model | Laser says | Shadows say | Heights stretched by 1.1, expected | measured |
 |---|---|---|---|---|
-| Self calibrated | 0.983 | 1.012 &plusmn; 0.014 | 0.920 | 0.919 |
-| Reused calibration | 1.000 | 1.014 &plusmn; 0.016 | 0.922 | 0.924 |
+| Self calibrated | 0.985 | 1.025 &plusmn; 0.017 | 0.932 | 0.937 |
+| Reused calibration | 1.000 | 1.017 &plusmn; 0.022 | 0.925 | 0.921 |
 
-(&plusmn; is one standard error, from resampling 15 m blocks, about 300 edges.)
+(&plusmn; is one standard error, from resampling 15 m blocks, about 350 to 380 edges.)
 
 - **It works as a measurement.** A known error put into the heights comes out as
   that error, for 10 and for 25 percent.
-- **It is too coarse to fix a 2 percent error here.** It reads 1 to 3 percent high
+- **It is too coarse to fix a 2 percent error here.** It reads 2 to 4 percent high
   compared with the laser, and cannot tell the two models apart. The likely cause
-  is that stereo rounds off roof edges, but that has not been shown.
+  is that stereo rounds off roof edges, but that has not been shown. It reads
+  slightly worse on the current dense maps than on the earlier one pass maps.
 - **Use it as a free sanity check** for large height errors, several percent and up.
 - A lower sun casts longer shadows and should be more precise. Not tested: the
   scene with a low sun has no flat ground under its shadows.
@@ -238,6 +308,7 @@ aerosfm photos/ --out result/ --dense
 | `--camera` | Hold a calibration from an earlier run (`sfm/camera.json`) |
 | `--gps-sigma H V` | GPS accuracy in meters. For RTK (Real Time Kinematic): `0.03 0.05` |
 | `--dense` | Dense cloud, DSM and orthophoto in `result/map/` |
+| `--single-pass` | Skip the cross view check: faster dense stereo, less accurate |
 | `--undistort` | Pinhole images and poses, the input for 3D Gaussian Splatting |
 | `--learned` | Add ALIKED + LightGlue matches (did not help on the test data) |
 | `--mapper global` | GLOMAP instead of incremental mapping |
@@ -269,13 +340,16 @@ compares the dense cloud with the true surfaces.
 5. **Focal length guard.** If every camera points the same way, images cannot
    separate focal length from depth. The given value is held, or you get a warning.
 6. **Georeference** to GPS, then a final bundle adjustment anchored to it.
-7. **Dense.** PatchMatch multi view stereo in C, kept only where views agree.
+7. **Dense.** PatchMatch multi view stereo in C. A second pass makes each depth
+   agree with its neighbours' depth maps, a median filter removes spikes, and
+   fusion keeps only the points where views agree.
 
 ## Reproduce the benchmark
 
 ```bash
 python benchmarks/fetch_data.py AMtown01 HKisland01 AMvalley01 --out data/
 python benchmarks/run_benchmark.py data/AMtown01 --out runs/AMtown01
+python benchmarks/align_laser.py data/AMtown01      # once per flight, before eval_dense
 python benchmarks/eval_dense.py data/AMtown01 runs/AMtown01/aerosfm/sparse --out runs/dense
 # accuracy checks against the laser scanner, after the runs above
 python benchmarks/camera_sensitivity.py data/AMtown01 runs/AMtown01

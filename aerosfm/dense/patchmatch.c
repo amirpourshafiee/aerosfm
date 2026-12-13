@@ -5,6 +5,13 @@
  *     q_s ~ A_s q + b_s * (n . ray(q)) / (z0 * n . ray(p))
  * with A_s = K_s R K_r^-1 and b_s = K_s t. Cost is 1 minus a bilaterally
  * weighted normalized cross correlation, averaged over the best two sources.
+ * They are picked pixel by pixel, so a source that cannot see a pixel drops out.
+ *
+ * Geometric consistency (optional, as in COLMAP and ACMM): given the sources'
+ * own depth maps, a hypothesis is also charged for the distance by which the
+ * pixel fails to come back to itself: ref -> source at depth z, then from the
+ * source at the source's depth back to the ref. The way back is
+ *     p_r ~ z_s * B_s [x_s, y_s, 1] + d_s,  B_s = K_r R^T K_s^-1, d_s = -K_r R^T t
  */
 #include <math.h>
 #include <stdint.h>
@@ -14,11 +21,14 @@
 #define NS (4 * HALF * HALF)          /* 36 samples: offsets -5,-3,-1,1,3,5 */
 #define MAX_SRC 8
 #define BAD 2.0f
+#define GEO_CAP 3.0f                  /* pixels; also charged when unknown */
 
 typedef struct {
     int w, h, n_src;
     const float *ref, *src, *A, *b;
     float fx, fy, cx, cy;
+    const float *sdepth, *B, *d;      /* NULL for photometry only */
+    float geo_weight;
 } Ctx;
 
 typedef struct {
@@ -95,15 +105,44 @@ static float source_cost(const Ctx *c, const Patch *p, const float *n, float z, 
     return 1.0f - cov / sqrtf(var * p->var);
 }
 
-static float plane_cost(const Ctx *c, const Patch *p, const float *n, float z) {
+/* Pixels by which (u, v) misses itself after going to source s and back. */
+static float geo_error(const Ctx *c, const float *n, float z, int u, int v, int s) {
+    const float *A = c->A + 9 * s, *b = c->b + 3 * s;
+    const float *B = c->B + 9 * s, *d = c->d + 3 * s;
+    float W = z * (A[6] * u + A[7] * v + A[8]) + b[2];
+    if (W <= 1e-6f) return GEO_CAP;
+    float x = (z * (A[0] * u + A[1] * v + A[2]) + b[0]) / W;
+    float y = (z * (A[3] * u + A[4] * v + A[5]) + b[1]) / W;
+    int ix = (int)floorf(x + 0.5f), iy = (int)floorf(y + 0.5f);
+    if (ix < 0 || iy < 0 || ix >= c->w || iy >= c->h) return GEO_CAP;
+    float zs = c->sdepth[((size_t)s * c->h + iy) * c->w + ix];
+    if (!(zs > 0)) return GEO_CAP;
+    float back = zs * (B[6] * x + B[7] * y + B[8]) + d[2];
+    if (back <= 1e-6f) return GEO_CAP;
+    float rx = (zs * (B[0] * x + B[1] * y + B[2]) + d[0]) / back - u;
+    float ry = (zs * (B[3] * x + B[4] * y + B[5]) + d[1]) / back - v;
+    return fminf(sqrtf(rx * rx + ry * ry), GEO_CAP);
+}
+
+/* Matching cost of a plane: mean over the two sources that like it best.
+ * *photo receives the image part alone, which is what outliers are cut on. */
+static float plane_cost(const Ctx *c, const Patch *p, const float *n, float z, float *photo) {
+    *photo = BAD;
     if (p->var < 2e-5f) return BAD;                 /* textureless */
-    float best = BAD, second = BAD;
+    float best = 1e9f, second = 1e9f, best_image = BAD, second_image = BAD;
     for (int s = 0; s < c->n_src; s++) {
-        float v = source_cost(c, p, n, z, s);
-        if (v < best) { second = best; best = v; }
-        else if (v < second) second = v;
+        float image = source_cost(c, p, n, z, s), total = image;
+        if (c->sdepth) total += c->geo_weight * geo_error(c, n, z, p->u, p->v, s);
+        if (total < best) {
+            second = best; second_image = best_image;
+            best = total; best_image = image;
+        } else if (total < second) {
+            second = total; second_image = image;
+        }
     }
-    return c->n_src > 1 ? 0.5f * (best + second) : best;
+    if (c->n_src == 1) { *photo = best_image; return best; }
+    *photo = 0.5f * (best_image + second_image);
+    return 0.5f * (best + second);
 }
 
 /* Keep the normal unit length and facing the camera. */
@@ -117,11 +156,12 @@ static int fix_normal(const Ctx *c, float *n, int u, int v) {
 }
 
 static inline void try_plane(const Ctx *c, const Patch *p, const float *n, float z,
-                             float zmin, float zmax, float *bz, float *bn, float *bc) {
+                             float zmin, float zmax, float *bz, float *bn, float *bc,
+                             float *bp) {
     if (!(z >= zmin && z <= zmax)) return;
-    float cost = plane_cost(c, p, n, z);
+    float photo, cost = plane_cost(c, p, n, z, &photo);
     if (cost < *bc) {
-        *bc = cost; *bz = z;
+        *bc = cost; *bz = z; *bp = photo;
         bn[0] = n[0]; bn[1] = n[1]; bn[2] = n[2];
     }
 }
@@ -129,9 +169,11 @@ static inline void try_plane(const Ctx *c, const Patch *p, const float *n, float
 void patchmatch(int w, int h, int n_src, const float *ref, const float *src,
                 const float *A, const float *b, const float *intr,
                 float zmin, float zmax, const float *init_depth, int iterations,
-                unsigned seed, float *depth, float *normal, float *cost) {
+                unsigned seed, float *depth, float *normal, float *cost,
+                const float *init_normal, const float *sdepth, const float *B,
+                const float *d, float geo_weight, float *photo) {
     Ctx c = {w, h, n_src > MAX_SRC ? MAX_SRC : n_src, ref, src, A, b,
-             intr[0], intr[1], intr[2], intr[3]};
+             intr[0], intr[1], intr[2], intr[3], sdepth, B, d, geo_weight};
     float imin = 1.0f / zmax, imax = 1.0f / zmin;
 
 #pragma omp parallel for schedule(dynamic, 4)
@@ -140,19 +182,24 @@ void patchmatch(int w, int h, int n_src, const float *ref, const float *src,
             int i = v * w + u;
             uint32_t st = seed_at(seed, 0, i);
             float z = 0;
+            int resume = init_normal && init_depth && init_depth[i] > 0;
             if (init_depth && init_depth[i] > 0)
-                z = init_depth[i] * (1.0f + 0.01f * (frand(&st) - 0.5f));
+                z = resume ? init_depth[i] : init_depth[i] * (1.0f + 0.01f * (frand(&st) - 0.5f));
             if (!(z >= zmin && z <= zmax)) z = 1.0f / (imin + (imax - imin) * frand(&st));
             float *n = normal + 3 * i;
-            do {
-                n[0] = 1.2f * (frand(&st) - 0.5f);
-                n[1] = 1.2f * (frand(&st) - 0.5f);
-                n[2] = -1.0f;
-            } while (!fix_normal(&c, n, u, v) && frand(&st) < 0.95f);
+            if (resume) {
+                memcpy(n, init_normal + 3 * i, 3 * sizeof(float));
+            } else {
+                do {
+                    n[0] = 1.2f * (frand(&st) - 0.5f);
+                    n[1] = 1.2f * (frand(&st) - 0.5f);
+                    n[2] = -1.0f;
+                } while (!fix_normal(&c, n, u, v) && frand(&st) < 0.95f);
+            }
             depth[i] = z;
             Patch p;
             load_patch(&c, u, v, &p);
-            cost[i] = plane_cost(&c, &p, n, z);
+            cost[i] = plane_cost(&c, &p, n, z, &photo[i]);
         }
 
     static const int off[8][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1},
@@ -167,7 +214,7 @@ void patchmatch(int w, int h, int n_src, const float *ref, const float *src,
                     uint32_t st = seed_at(seed, it + 1, i);
                     Patch p;
                     load_patch(&c, u, v, &p);
-                    float bz = depth[i], bc = cost[i];
+                    float bz = depth[i], bc = cost[i], bp = photo[i];
                     float bn[3] = {normal[3 * i], normal[3 * i + 1], normal[3 * i + 2]};
 
                     for (int k = 0; k < 8; k++) {           /* propagation */
@@ -179,25 +226,53 @@ void patchmatch(int w, int h, int n_src, const float *ref, const float *src,
                         float here = ndotray(&c, n, (float)u, (float)v);
                         if (fabsf(here) < 1e-6f) continue;
                         float z = depth[j] * ndotray(&c, n, (float)x, (float)y) / here;
-                        try_plane(&c, &p, n, z, zmin, zmax, &bz, bn, &bc);
+                        try_plane(&c, &p, n, z, zmin, zmax, &bz, bn, &bc, &bp);
                     }
                     if (bc > 0.02f) {                       /* refinement */
                         float z = bz * (1.0f + step * (2 * frand(&st) - 1));
-                        try_plane(&c, &p, bn, z, zmin, zmax, &bz, bn, &bc);
+                        try_plane(&c, &p, bn, z, zmin, zmax, &bz, bn, &bc, &bp);
                         float n[3] = {bn[0] + 8 * step * (frand(&st) - 0.5f),
                                       bn[1] + 8 * step * (frand(&st) - 0.5f), bn[2]};
                         if (fix_normal(&c, n, u, v))
-                            try_plane(&c, &p, n, bz, zmin, zmax, &bz, bn, &bc);
+                            try_plane(&c, &p, n, bz, zmin, zmax, &bz, bn, &bc, &bp);
                     }
                     if (bc > 0.35f) {                       /* random restart */
                         float n[3] = {1.2f * (frand(&st) - 0.5f), 1.2f * (frand(&st) - 0.5f), -1.0f};
                         float z = 1.0f / (imin + (imax - imin) * frand(&st));
                         if (fix_normal(&c, n, u, v))
-                            try_plane(&c, &p, n, z, zmin, zmax, &bz, bn, &bc);
+                            try_plane(&c, &p, n, z, zmin, zmax, &bz, bn, &bc, &bp);
                     }
-                    depth[i] = bz; cost[i] = bc;
+                    depth[i] = bz; cost[i] = bc; photo[i] = bp;
                     normal[3 * i] = bn[0]; normal[3 * i + 1] = bn[1]; normal[3 * i + 2] = bn[2];
                 }
         }
     }
+}
+
+/* Median of the depths in a square window around each pixel. Zero means no
+ * depth: such pixels are neither counted nor filled in. */
+void median_filter(int w, int h, const float *depth, int radius, float *out) {
+    enum { MAX_R = 4, MAX_N = (2 * MAX_R + 1) * (2 * MAX_R + 1) };
+    if (radius > MAX_R) radius = MAX_R;
+#pragma omp parallel for schedule(dynamic, 4)
+    for (int v = 0; v < h; v++)
+        for (int u = 0; u < w; u++) {
+            int i = v * w + u;
+            out[i] = depth[i];
+            if (!(depth[i] > 0)) continue;
+            float z[MAX_N];
+            int n = 0;
+            for (int y = v - radius; y <= v + radius; y++) {
+                if (y < 0 || y >= h) continue;
+                for (int x = u - radius; x <= u + radius; x++) {
+                    if (x < 0 || x >= w) continue;
+                    float value = depth[y * w + x];
+                    if (!(value > 0)) continue;
+                    int k = n++;                    /* insertion sort */
+                    while (k > 0 && z[k - 1] > value) { z[k] = z[k - 1]; k--; }
+                    z[k] = value;
+                }
+            }
+            out[i] = z[(n - 1) / 2];
+        }
 }

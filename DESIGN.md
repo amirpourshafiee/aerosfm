@@ -36,8 +36,12 @@ default scores 93.3).
 | Subpixel patch alignment | Pixel-Perfect SfM (idea only) | Lower reprojection error, no pose gain: 93.0. Now optional |
 | Multiview subpixel refinement and track extension | Pixel-Perfect SfM, detector free SfM (ideas only) | Lower reprojection error, 16 to 23 percent longer tracks, **no pose gain** on three scenes with the camera held. Not in the pipeline |
 | Camera calibration reused from another flight | Survey photogrammetry | Fixes the depth scale on the straight down scene, see below. Optional (`--camera`) |
-| Shadow lengths as a second height ruler | Sun angle photogrammetry | Reads height scale with about 1.5 percent noise and 1 to 3 percent bias on one scene. Catches large errors, **too coarse** to correct a 2 percent one. A check, not in the pipeline |
-| Deep depth prior, geometric verification | MP-SfM, foundation depth models | **No gain** on real data against LiDAR. Optional |
+| Depth maps checked against each other during stereo | COLMAP, ACMM | **Kept.** Median depth error down 6 percent after fusion (10 to 13 percent per view on two scenes, under 2 percent on the third), for about 40 percent more time |
+| Median filter on depth maps | Common post processing | **Kept.** 4 to 11 percent lower median error per view, nearly free |
+| Stronger edge weights in the matching window, color guided filtering | Edge aware stereo | No gain |
+| 8 source views instead of 4 | Pixelwise view selection (COLMAP) | 7 percent lower median error on the same pixels, but fewer pixels and twice the second pass time. Not used |
+| Shadow lengths as a second height ruler | Sun angle photogrammetry | Reads height scale with about 2 percent noise and 2 to 4 percent bias on one scene. Catches large errors, **too coarse** to correct a 2 percent one. A check, not in the pipeline |
+| Deep depth prior, geometric verification | MP-SfM, foundation depth models | **No gain** on real data against LiDAR (measured before the laser test was repaired, not rerun). Optional |
 
 Differences of about 1 point or less are within run to run noise; treat them as
 ties. The "essential" and "hurt" rows are far outside it.

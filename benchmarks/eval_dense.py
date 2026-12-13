@@ -3,8 +3,9 @@
     python benchmarks/eval_dense.py data/AMtown01 runs/AMtown01/aerosfm/sparse --out runs/dense
     python benchmarks/eval_dense.py ... --every 8 --prior     # depth prior on/off test
 
-The LiDAR to camera calibration below is the one UAVScenes publishes for the
-AMtown flights, so this script is only valid for those.
+Scanner calibration and camera matrix come from lidar_pose_check.py. Run
+align_laser.py on the scene first; without it the scans sit a few pixels off the
+photos and roof edges score far worse than they are.
 """
 import argparse
 import json
@@ -14,25 +15,23 @@ import time
 
 import numpy as np
 import pycolmap
+from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+
+from align_laser import read_shift, to_camera  # noqa: E402
+from lidar_pose_check import calibration_for, camera_matrix_for  # noqa: E402
 
 from aerosfm import products  # noqa: E402
 from aerosfm.dense import mvs  # noqa: E402
 
-R_LIDAR = np.array([[0.00298088, -0.999728, -0.0231416],
-                    [-0.00504636, 0.0231263, -0.99972],
-                    [0.999983, 0.00309683, -0.00497605]])
-T_LIDAR = np.array([0.0025563, 0.0567484, -0.0512149])
+def lidar_in_view(X, K_image, cam, view):
+    """Project laser points into an undistorted dense view.
 
-
-def lidar_in_view(points, K_image, cam, view):
-    """Project LiDAR points into an undistorted dense view.
-
-    points: (N, 3) LiDAR frame. K_image: intrinsics of the stored photo.
+    X: (N, 3) points in the camera frame. K_image: intrinsics of the stored photo.
     cam: the reconstructed pycolmap camera. Returns (u, v, z) for points that
     land inside the view."""
-    X = points @ R_LIDAR.T + T_LIDAR
     X = X[X[:, 2] > 1.0]
     pix = np.stack([K_image[0, 0] * X[:, 0] / X[:, 2] + K_image[0, 2],
                     K_image[1, 1] * X[:, 1] / X[:, 2] + K_image[1, 2]], 1)
@@ -48,7 +47,8 @@ def lidar_in_view(points, K_image, cam, view):
 
 
 def depth_errors(pairs):
-    """pairs: list of (ours, lidar) depth arrays, ours 0 where we have nothing."""
+    """pairs: list of (ours, lidar[, near a depth jump]) arrays, ours 0 where we
+    have nothing."""
     ours = np.concatenate([p[0] for p in pairs])
     truth = np.concatenate([p[1] for p in pairs])
     have = ours > 0
@@ -57,7 +57,7 @@ def depth_errors(pairs):
     rel = (ours[have] - truth[have]) / truth[have]
     bias = float(np.median(rel))
     shape = np.abs(rel - bias)
-    return {
+    row = {
         "compared": int(have.sum()),
         "completeness": float(have.mean()),
         "depth_bias": bias,
@@ -66,13 +66,31 @@ def depth_errors(pairs):
         "within_1pct_bias_removed": float(np.mean(shape < 0.01)),
         "within_3pct_bias_removed": float(np.mean(shape < 0.03)),
     }
+    if all(len(p) > 2 for p in pairs):
+        edge = np.concatenate([p[2] for p in pairs])[have]
+        meters = shape * truth[have]
+        if edge.any() and not edge.all():
+            row["edge_share"] = float(edge.mean())
+            row["edge_median_m"] = float(np.median(meters[edge]))
+            row["edge_over_2m"] = float(np.mean(meters[edge] > 2))
+            row["flat_median_m"] = float(np.median(meters[~edge]))
+    return row
+
+
+def near_jump(u, v, z, radius, jump=2.0):
+    """Which laser points have another one within radius pixels at a depth at
+    least jump meters different: roof edges, walls, tree outlines."""
+    if not len(z):
+        return np.zeros(0, bool)
+    near = cKDTree(np.c_[u, v]).query_ball_point(np.c_[u, v], radius)
+    return np.array([np.ptp(z[n]) > jump for n in near])
 
 
 def compare(data, rec, views, depths):
     """depths: image_id -> depth array (0 = no value)."""
-    ref = json.loads((data / "reference.json").read_text())
-    K_of = {pathlib.PurePosixPath(e["OriginalImageName"]).name:
-            np.array(e["P3x3"], float).reshape(3, 3) for e in ref}
+    R, t = calibration_for(data.name)
+    K_image = camera_matrix_for(data.name)
+    shift = read_shift(data)
     pairs = []
     for image_id, depth in depths.items():
         name = views[image_id]["name"]
@@ -80,8 +98,9 @@ def compare(data, rec, views, depths):
         if not scan.exists():
             continue
         cam = rec.camera(rec.image(image_id).camera_id)
-        u, v, z = lidar_in_view(np.loadtxt(scan)[:, :3], K_of[name], cam, views[image_id])
-        pairs.append((depth[v, u], z))
+        X = to_camera(np.loadtxt(scan)[:, :3], R, t, shift)
+        u, v, z = lidar_in_view(X, K_image, cam, views[image_id])
+        pairs.append((depth[v, u], z, near_jump(u, v, z, 6 * depth.shape[1] / 640)))
     return depth_errors(pairs)
 
 
@@ -94,6 +113,8 @@ def main():
     ap.add_argument("--size", type=int, default=640)
     ap.add_argument("--every", type=int, default=1, help="use every Nth view as reference")
     ap.add_argument("--prior", action="store_true", help="test with and without the depth prior")
+    ap.add_argument("--single-pass", action="store_true",
+                    help="skip the cross view check, to measure what it adds")
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     rec = pycolmap.Reconstruction(str(args.model))
@@ -115,7 +136,8 @@ def main():
                 print(label, iterations, row, flush=True)
     else:
         start = time.time()
-        views, maps = mvs.depth_maps(rec, images, args.size, image_ids=ids, log=print)
+        views, maps = mvs.depth_maps(rec, images, args.size, image_ids=ids, log=print,
+                                     geometric=not args.single_pass)
         report["raw"] = compare(args.data, rec, views, {i: m["depth"] for i, m in maps.items()})
         points, colors, masks = mvs.fuse(views, maps)
         report["seconds"] = time.time() - start
