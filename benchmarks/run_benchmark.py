@@ -132,11 +132,14 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("data", type=pathlib.Path)
     ap.add_argument("--out", type=pathlib.Path, required=True)
+    ap.add_argument("--gps-seed", type=int, default=0,
+                    help="random draw of the simulated consumer GPS error (0 is the "
+                         "draw used in every published table)")
     ap.add_argument("--methods", nargs="+",
                     default=["aerosfm", "colmap", "colmap_global", "colmap_gps",
                              "colmap_tuned", "colmap_gps_tuned"])
     args = ap.parse_args()
-    image_dir, names, gt, gps, truth_enu = load_scene(args.data)
+    image_dir, names, gt, gps, truth_enu = load_scene(args.data, args.gps_seed)
     args.out.mkdir(parents=True, exist_ok=True)
     results_path = args.out / "results.json"
     results = json.loads(results_path.read_text()) if results_path.exists() else {}

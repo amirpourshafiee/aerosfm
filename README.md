@@ -105,10 +105,14 @@ above, one run each):
 | | COLMAP tuned | 74.3 | 91.4 | 94.9 | 0.24° | 0.17 m | 1439 | 1107 |
 | | COLMAP stock | 5.7 | 43.0 | 63.6 | 0.98° | 3.27 m | 1511 | 959 |
 
-- **Tuned COLMAP matches aerosfm on accuracy.** AUC@5 differs by 0.6 points or
-  less on every flight, which is a tie at one run each. The largest gap is
-  HKisland02, where tuned COLMAP is ahead on AUC@1 (57.7 against 54.9). aerosfm
-  does not beat a correctly configured COLMAP on camera pose.
+- **Tuned COLMAP matches aerosfm on accuracy, and is slightly ahead on
+  HKisland02.** AUC@5 differs by 0.6 points or less on every flight. The
+  noise measurement below shows the GPS draw moves aerosfm's AUC@5 by at most
+  0.03 on island and valley flights, so HKisland02's gap (AUC@5 91.1 against
+  90.5, AUC@1 57.7 against 54.9) is most likely a real, small COLMAP lead. On
+  the town flights, where aerosfm's AUC@5 moves 0.33 between draws, the gaps
+  are within noise. aerosfm does not beat a correctly configured COLMAP on
+  camera pose.
 - **aerosfm is faster, not more accurate:** 1.3 to 2.1 times quicker on these
   runs. Timings are single runs on a shared 2 core machine, so treat them as
   rough.
@@ -540,6 +544,43 @@ coverage drops by 2 points or less, and time drops by at least 25 percent.
 - **Verdict:** the default stays at 4. `--dense-iterations 2` is available
   when time matters more than the last 2 percent of coverage.
 
+### Run to run noise
+
+How much of a difference between two runs is noise? The only random input to
+the pose benchmark is the simulated consumer GPS error (every other step is
+seeded), so each flight was rerun with three more GPS draws
+(`run_benchmark.py --gps-seed N`) for aerosfm and one more for tuned COLMAP. The
+table gives the range over the draws (4 for aerosfm, 2 for COLMAP).
+
+| Flight | Method | AUC@1 | AUC@5 | ATE | Focal | Depth vs laser |
+|---|---|---|---|---|---|---|
+| AMtown01 | aerosfm | 66.5 to 68.1 | 93.3 to 93.6 | 0.325 to 0.343 m | 1463.3 to 1466.6 | 1.013 to 1.016 |
+| | COLMAP tuned | 66.7 to 67.0 | 93.3 to 93.4 | 0.368 to 0.370 m | 1470.7 to 1471.1 | |
+| HKisland01 | aerosfm | 56.3 | 91.2 | 0.222 m | 1436.9 to 1437.1 | 0.999 to 1.003 |
+| | COLMAP tuned | 57.0 | 91.4 | 0.219 to 0.220 m | 1436.4 | |
+| AMvalley01 | aerosfm | 49.9 to 50.0 | 88.1 to 88.2 | 0.176 to 0.178 m | 1436.0 to 1436.1 | 0.994 to 1.004 |
+| | COLMAP tuned | 49.9 | 88.1 | 0.179 m | 1435.1 | |
+
+- **Pose:** on island and valley flights aerosfm barely moves (AUC@5 within
+  0.03, focal within 0.2 px). On the town flight it moves several times more
+  (AUC@1 by 1.7, focal by 3.3 px), as expected where the focal length is weakly
+  fixed. Tuned COLMAP hardly moves on any flight, which suggests the GPS draw
+  has little influence on its solution.
+- **Depth against the laser** moves by 0.004 to 0.010 between draws, so depth
+  ratio differences under about 0.01 are not meaningful. The town error (1.013
+  to 1.016 here) and the fix by calibration reuse (to 1.002 and 1.000) are well
+  outside that.
+- **Earlier verdicts, rechecked:** the heading test's focal shifts (6 to 12 px
+  on island and valley subsets) are far above the 0.2 px noise there, but its
+  depth differences (0.005 to 0.007) are inside the depth noise, which is
+  consistent with "focal moves, depth does not". The dense comparisons (depth
+  prior, iterations, cross view check) reuse one sparse model per flight and
+  the dense step is deterministic, so they are paired and not affected by this
+  noise. The one verdict that changed is HKisland02 against tuned COLMAP
+  (above): a small real lead for COLMAP rather than a tie.
+- Limits: three flights, four draws; GPS draws only (the image matching and
+  bundle adjustment seeds were not varied).
+
 ### Shadow check on heights
 
 A shadow is a second ruler for height that needs no laser and no focal length:
@@ -610,6 +651,7 @@ aerosfm photos/ --out result/ --dense
 | `--depth-prior` | Seed dense stereo with Depth Anything V2 (no measured gain, retested on the corrected laser test) |
 | `--calib-store JSON` | Remember well fixed calibrations; solve weak focal flights again with the stored one |
 | `--camera-id NAME` | Camera name for `--calib-store` when photos have no EXIF make and model |
+| (benchmark) `--gps-seed N` | Draw of the simulated consumer GPS error in `run_benchmark.py` |
 | `--dense-iterations N` | PatchMatch iterations (default 4; 2 halves dense time, same accuracy, up to 2.4 points less coverage) |
 | `--prior-tiles N` | With `--depth-prior`, fit the prior's scale per tile on an N by N grid |
 | `--prior-normals` | With `--depth-prior`, also seed surface normals from the prior |
