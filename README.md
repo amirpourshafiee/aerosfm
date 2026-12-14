@@ -303,12 +303,32 @@ Depth maps, which the fit never sees, agree with the result on all nine flights
 | AMvalley02 | 2.16 m | 0.51 m | 0.58 m | 0.38 m |
 | AMvalley03 | 2.01 m | 0.46 m | 0.53 m | 0.36 m |
 
-The shift differs from flight to flight, 0.46 to 2.16 m, so it is not one fixed
-delay or one fixed calibration error. Its cause is not proven. The fitting rules
-were loosened twice after looking at results: the search limit from 1.5 to 2 m
+The shift differs from flight to flight, 0.46 to 2.16 m, but it follows the
+drone's speed (`benchmarks/laser_motion.py`). Rotating each flight's RTK
+velocity into the camera frame shows every fitted shift pointing against the
+direction of flight (152 to 174 degrees), and each place flies at 3 to 4, 6 to
+8 and 9 to 12 m/s with shifts that grow in that order. One time offset for all
+nine flights (0.111 s, laser behind the photo) plus one fixed sideways offset
+per place fits all eighteen shift numbers to 0.18 m rms, about the scatter of
+the fits themselves. The valley's fixed offset is large (0.9 m along track)
+and unexplained.
+
+A per photo correction (each scan shifted by its own velocity times the time
+offset) was tested and **not kept**. On the town and island flights the speed
+varies by under 0.1 m/s within a flight, so it cannot differ from one constant
+shift; on the valley flights, the only ones with slow or turning photos, scored
+on held out photos against image edges it wins once, loses once and ties once
+(0.8651 vs 0.8613, 0.8597 vs 0.8616, 0.8451 vs 0.8457), with its time offset
+wandering from 0 to 0.24 s. So the speed link explains why the per flight
+shifts differ, but the per flight fit stays.
+
+Before this link was found, the fitting rules had been loosened twice after
+looking at results: the search limit from 1.5 to 2 m
 (for AMvalley01) and then to 4 m, and the agreement needed between the two
 halves of the photos from 0.2 to 0.5 m (three new flights were rejected under
 the old rules, yet their depth maps improved by 0.10 to 0.20 m with the shift).
+The speed model, which uses no image content, matches every one of the nine
+fitted shifts to within 0.35 m, which is independent support for those fits.
 Absolute laser numbers in this README carry that uncertainty. Comparisons
 between two depth methods on the same laser pixels do not depend on it much.
 
@@ -341,6 +361,24 @@ Rules for using it:
 - Calibrate on a flight that does **not** get the weak focal length warning,
   ideally over hilly ground. Do not trust agreement between flights over the
   same place: all three town flights agree on the same wrong focal length.
+
+**Automatic reuse (`--calib-store store.json`).** Instead of passing a camera
+file by hand, keep a store. A flight whose focal uncertainty is at or below the
+warning threshold adds its calibration (a better one replaces a worse one). A
+flight that gets the weak focal warning is solved a second time with the stored
+calibration held fixed, in `sfm/calibrated`, and that model is the one used
+for dense output; the self calibrated focal length and warnings stay in its
+`report.json` under `self_calibrated`. The store is keyed by EXIF make, model,
+body serial number and image size. Photos without EXIF (video frames, the
+UAVScenes photos) need `--camera-id NAME`, one name per physical camera, so that
+two cameras with the same image size never share a lens.
+
+Checked on real flights with the benchmark's degraded GPS: HKisland01 filled
+the store (focal 1437 px, uncertainty 0.028 percent); AMtown02 and AMtown03 then
+warned, were solved again automatically, and came out at depth ratio 1.002 and
+1.000 against the laser, the same as the manual reuse above (1.018 and 1.019
+self calibrated). AUC@5 against the reference poses drops to 87.9 and 87.8 for
+the reason given above.
 
 ### Weak focal length warning
 
@@ -570,6 +608,8 @@ aerosfm photos/ --out result/ --dense
 | `--mapper global` | GLOMAP instead of incremental mapping |
 | `--subpixel` | Align keypoint patches (did not help on the test data) |
 | `--depth-prior` | Seed dense stereo with Depth Anything V2 (no measured gain, retested on the corrected laser test) |
+| `--calib-store JSON` | Remember well fixed calibrations; solve weak focal flights again with the stored one |
+| `--camera-id NAME` | Camera name for `--calib-store` when photos have no EXIF make and model |
 | `--dense-iterations N` | PatchMatch iterations (default 4; 2 halves dense time, same accuracy, up to 2.4 points less coverage) |
 | `--prior-tiles N` | With `--depth-prior`, fit the prior's scale per tile on an N by N grid |
 | `--prior-normals` | With `--depth-prior`, also seed surface normals from the prior |

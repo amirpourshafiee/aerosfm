@@ -237,3 +237,55 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
         f"{report['reprojection_px']:.2f} px, optical centre "
         f"{'solved' if free_centre else 'fixed'}")
     return rec, report
+
+
+def reconstruct_with_store(image_dir, names, work_dir, store, key, priors=None, cfg=None,
+                           cache=None, source=None, log=print):
+    """reconstruct, then use a calibration store (calib_store):
+
+    - focal length well fixed: offer the calibration to the store;
+    - weak focal length and a stored calibration for this camera: solve again
+      in work_dir/calibrated with it held fixed and return that model. The self
+      calibrated report is kept under report["self_calibrated"].
+    """
+    from . import calib_store
+
+    cfg = cfg or Config()
+    work_dir = pathlib.Path(work_dir)
+    rec, report = reconstruct(image_dir, names, work_dir, priors, cfg, cache, log)
+    sigma = report.get("focal_uncertainty_pct")
+    if key is None:
+        log("[calibration] camera not identified (no EXIF make or model; pass a camera id): "
+            "store not used")
+        return rec, report
+    if cfg.camera_params is not None:
+        return rec, report
+    weak = any("focal length" in w for w in report["warnings"])
+    if not weak:
+        if calib_store.remember(store, key, calib_store.camera_of(rec), sigma,
+                                cfg.weak_focal_pct, source or work_dir):
+            log(f"[calibration] stored for {key} (focal uncertainty {sigma:.3f} percent)")
+        return rec, report
+    stored = calib_store.lookup(store, key)
+    if stored is None:
+        log(f"[calibration] weak focal length and nothing stored for {key}")
+        return rec, report
+    if cfg.mapper != "incremental":
+        log("[calibration] a stored calibration needs the incremental mapper: not reused")
+        return rec, report
+    log(f"[calibration] weak focal length: solving again with the calibration from "
+        f"{stored['source']}")
+    fixed = dataclasses.replace(cfg, camera_model=stored["model"],
+                                camera_params=tuple(stored["params"]))
+    rec2, report2 = reconstruct(image_dir, names, work_dir / "calibrated", priors, fixed,
+                                cache, log)
+    self_focal = float(next(iter(rec.cameras.values())).params[0])
+    report2["self_calibrated"] = {k: report[k] for k in
+                                  ("focal_uncertainty_pct", "reprojection_px", "registered",
+                                   "warnings") if k in report}
+    report2["self_calibrated"]["focal_px"] = self_focal
+    report2["calibration_reused"] = {"source": stored["source"], "key": key,
+                                     "focal_px": float(stored["params"][0]),
+                                     "stored_focal_uncertainty_pct": stored["focal_sigma_pct"]}
+    (work_dir / "calibrated" / "report.json").write_text(json.dumps(report2, indent=2, default=str))
+    return rec2, report2

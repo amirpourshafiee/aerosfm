@@ -71,6 +71,13 @@ def build_parser():
     ap.add_argument("--hfov", type=float,
                     help="horizontal field of view in degrees, if known (from the drone's "
                          "specification); essential for straight down flights")
+    ap.add_argument("--calib-store", type=pathlib.Path, metavar="JSON",
+                    help="calibration store: flights that fix focal length well add "
+                         "their calibration; flights with the weak focal warning are "
+                         "solved again with the stored one held fixed")
+    ap.add_argument("--camera-id", metavar="NAME",
+                    help="camera name for --calib-store when the photos have no EXIF "
+                         "make and model (video frames); one name per physical camera")
     ap.add_argument("--camera", type=pathlib.Path, metavar="CAMERA_JSON",
                     help="calibration to hold fixed: the sfm/camera.json of an earlier "
                          "flight with the same camera and resolution")
@@ -124,8 +131,16 @@ def main(argv=None):
             return 2
     if args.learned:
         cfg.detectors = ("sift", "aliked")
-    rec, report = pipeline.reconstruct(image_dir, names, args.out / "sfm", priors, cfg,
-                                       cache=args.out / "cache")
+    if args.calib_store:
+        from . import calib_store
+
+        key = calib_store.camera_key(image_dir / names[0], args.camera_id)
+        rec, report = pipeline.reconstruct_with_store(
+            image_dir, names, args.out / "sfm", args.calib_store, key, priors, cfg,
+            cache=args.out / "cache", source=args.source)
+    else:
+        rec, report = pipeline.reconstruct(image_dir, names, args.out / "sfm", priors, cfg,
+                                           cache=args.out / "cache")
     if args.undistort:
         import pycolmap
 
