@@ -82,6 +82,9 @@ def build_parser():
                     help="export pinhole images and poses (input for 3D Gaussian Splatting)")
     ap.add_argument("--dense", action="store_true", help="dense cloud, DSM and orthophoto")
     ap.add_argument("--dense-size", type=int, default=800)
+    ap.add_argument("--dense-iterations", type=int, default=4, choices=range(1, 9),
+                    metavar="N", help="PatchMatch iterations for dense stereo (default 4; 2 is "
+                    "about half the time, same accuracy, up to 2.4 points less coverage)")
     ap.add_argument("--single-pass", action="store_true",
                     help="skip the cross view check: faster dense stereo, less accurate")
     ap.add_argument("--depth-prior", action="store_true",
@@ -137,7 +140,8 @@ def main(argv=None):
             from .dense.prior import DepthPrior
             prior = DepthPrior(tiles=args.prior_tiles, normals=args.prior_normals)
         views, maps = mvs.depth_maps(rec, image_dir, args.dense_size, prior=prior, log=print,
-                                     geometric=not args.single_pass)
+                                     geometric=not args.single_pass,
+                                     iterations=args.dense_iterations)
         points, colors, _ = mvs.fuse(views, maps)
         if not len(points):
             print("error: dense stereo produced no consistent points", file=sys.stderr)

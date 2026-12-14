@@ -471,11 +471,36 @@ the network's scale per tile of a 4 by 4 grid instead of once per image
   with or without the prior, the error is the same as at 4 iterations (0.350 /
   0.331 m without, 0.352 / 0.329 m with) and coverage drops about 1.5 points
   either way. The prior costs about 4 seconds of network time per image on CPU.
-- Side finding: 2 iterations took 361 to 367 s against 551 to 608 s logged
-  earlier for 4 (different sessions, so rough). That is a cheaper setting worth
-  testing on all flights; the default was not changed on two flights' evidence.
-
 The prior stays optional and off by default.
+
+### Two PatchMatch iterations instead of four
+
+Tested on all nine flights (10 views each, no prior, same laser pixels for
+error; coverage over all laser pixels). The rule was set before the runs:
+switch the default only if median error stays within 0.005 m on every flight,
+coverage drops by 2 points or less, and time drops by at least 25 percent.
+
+| Flight | Median error, 4 / 2 | Coverage, 4 / 2 | Error beside depth jumps, 4 / 2 |
+|---|---|---|---|
+| AMtown01 | 0.246 / 0.248 m | 85.9 / 84.5 % | 0.487 / 0.485 m |
+| AMtown02 | 0.349 / 0.350 m | 87.7 / 86.2 % | 0.564 / 0.566 m |
+| AMtown03 | 0.333 / 0.335 m | 85.9 / 84.2 % | 0.613 / 0.615 m |
+| HKisland01 | 0.279 / 0.284 m | 90.8 / 88.9 % | 0.357 / 0.370 m |
+| HKisland02 | 0.327 / 0.331 m | 88.4 / 86.4 % | 0.496 / 0.503 m |
+| HKisland03 | 0.368 / 0.369 m | 86.7 / 84.3 % | 0.548 / 0.551 m |
+| AMvalley01 | 0.361 / 0.360 m | 98.8 / 98.7 % | 0.534 / 0.528 m |
+| AMvalley02 | 0.353 / 0.353 m | 97.6 / 97.5 % | 0.549 / 0.546 m |
+| AMvalley03 | 0.318 / 0.317 m | 98.9 / 98.8 % | 0.512 / 0.508 m |
+
+- **Time:** same session runs on AMtown01, HKisland03 and AMvalley01 took 748,
+  678 and 678 s at 4 iterations and 357, 334 and 316 s at 2, about **half**.
+  Reruns at 4 iterations reproduced the stored depth maps exactly.
+- **Accuracy:** within 0.005 m everywhere; the island flights lose the most
+  (up to 0.005 m median, 0.013 m beside depth jumps).
+- **Coverage:** 1.4 to 2.4 points lower on town and island flights, about 0.1
+  on valley flights. HKisland03 (2.4) breaks the rule.
+- **Verdict:** the default stays at 4. `--dense-iterations 2` is available
+  when time matters more than the last 2 percent of coverage.
 
 ### Shadow check on heights
 
@@ -545,6 +570,7 @@ aerosfm photos/ --out result/ --dense
 | `--mapper global` | GLOMAP instead of incremental mapping |
 | `--subpixel` | Align keypoint patches (did not help on the test data) |
 | `--depth-prior` | Seed dense stereo with Depth Anything V2 (no measured gain, retested on the corrected laser test) |
+| `--dense-iterations N` | PatchMatch iterations (default 4; 2 halves dense time, same accuracy, up to 2.4 points less coverage) |
 | `--prior-tiles N` | With `--depth-prior`, fit the prior's scale per tile on an N by N grid |
 | `--prior-normals` | With `--depth-prior`, also seed surface normals from the prior |
 

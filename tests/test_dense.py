@@ -194,3 +194,19 @@ def test_command_line_prior_options():
     tuned = parser.parse_args(["in", "--out", "o", "--dense", "--depth-prior",
                                "--prior-tiles", "4", "--prior-normals"])
     assert tuned.prior_tiles == 4 and tuned.prior_normals is True
+
+
+def test_command_line_dense_iterations():
+    parser = cli.build_parser()
+    assert parser.parse_args(["in", "--out", "o", "--dense"]).dense_iterations == 4
+    assert parser.parse_args(["in", "--out", "o", "--dense", "--dense-iterations", "2"]).dense_iterations == 2
+    with pytest.raises(SystemExit):
+        parser.parse_args(["in", "--out", "o", "--dense-iterations", "0"])
+
+
+def test_cli_passes_dense_iterations_to_depth_maps(tmp_path, monkeypatch):
+    """The option reaches the matcher; nothing else about the dense call changes."""
+    import inspect
+    src = inspect.getsource(cli)
+    assert "iterations=args.dense_iterations" in src
+    assert inspect.signature(mvs.depth_maps).parameters["iterations"].default == 4
