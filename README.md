@@ -544,7 +544,7 @@ coverage drops by 2 points or less, and time drops by at least 25 percent.
 - **Verdict:** the default stays at 4. `--dense-iterations 2` is available
   when time matters more than the last 2 percent of coverage.
 
-### Coarse to fine matching (now the default)
+### Coarse to fine matching (option)
 
 The idea: match on half size images first (4 iterations, about a quarter of the
 pixels), copy that depth and surface direction up to full size, then run only 2
@@ -553,8 +553,9 @@ full size iterations (`aerosfm/dense/mvs.py`, `coarse_to_fine`). The second pass
 the flat, low texture areas. **It does not**: coverage is not higher than with 4
 plain iterations. What it gives is speed at about the same accuracy.
 
-The rule was written down before the nine flight run (in my working notes, not
-in the repo): make it the default only if median error stays within 0.005 m on
+This section was measured with the matcher as it was before
+[the faster matcher](#a-faster-matcher). The rule was written down before the
+nine flight run (in my working notes, not in the repo): make it the default only if median error stays within 0.005 m on
 every flight, coverage drops by at most 2 points on every flight, and time
 drops by at least 25 percent. Same 10 views per flight and the same laser pixels
 as the two iteration test above; "4" is the stored 4 iteration result.
@@ -571,7 +572,7 @@ as the two iteration test above; "4" is the stored 4 iteration result.
 | AMvalley02 | 0.353 / 0.354 m | 97.6 / 97.6 % | 0.549 / 0.549 m |
 | AMvalley03 | 0.318 / 0.316 m | 98.9 / 98.9 % | 0.512 / 0.514 m |
 
-- **Rule:** passed. The largest median change is +0.004 m (AMtown02), the
+- **Rule:** passed at the time. The largest median change is +0.004 m (AMtown02), the
   largest coverage drop 0.2 points.
 - **Time:** 424, 381 and 389 s on AMtown01, HKisland03 and AMvalley01, against
   748, 678 and 678 s at 4 iterations in an earlier session (43 to 44 percent
@@ -585,12 +586,69 @@ as the two iteration test above; "4" is the stored 4 iteration result.
   measure was not part of the rule.
 - **Not tested:** three coarse levels, a coarse level without the second
   pass, other image sizes, and the depth prior (it is not used together with it).
-- **Back to the old matcher:** `--coarse-levels 0` (then 4 iterations again).
-  Reruns of the old path reproduce the stored 4 iteration maps exactly.
+- **Verdict after the faster matcher:** the speed saving shrank to 6 to 16
+  percent (see below), under the 25 percent rule, so **it is off by default**
+  (`--coarse-levels 1` turns it on, with 2 full size iterations).
 
 On AMtown01 the other settings tried were one full size iteration (299 s,
 coverage 84.7, median 0.255 m: too lossy) and two coarse levels (450 s, same
 accuracy as one).
+
+### A faster matcher
+
+The matching code (`aerosfm/dense/patchmatch.c`) spent most of its time in the
+cost of one candidate plane in one source image. I split that function into
+three plain loops (where the 36 sample points land, the bilinear lookups, the
+sums), which the compiler can turn into vector code, and it now stops at once
+when most of the patch falls outside the source image. The maths is the same.
+A profile of a full dense run (HKisland03, 10 views) shows 56 matcher calls
+taking 102 of 106 seconds, so this is where the time was.
+
+- **Speed:** one matcher call on two AMtown01 views took 18.7 s before and 3.6 s
+  after (5 times). A full 10 view dense run of HKisland03, plain 4 iterations,
+  took 564 s before and 115 s after, in the same session (4.9 times). Against
+  the earlier session times it is 5.7 and 5.9 times on AMvalley01 and AMtown01.
+- **Same result:** about 96 percent of depth values come out bit for bit
+  identical on a test pair, the rest differ by rounding, and fewer than 0.02
+  percent differ by more than 1 percent. The rule written first was that median
+  error stays within 0.002 m and coverage within 0.5 points of the stored 4
+  iteration maps on every flight. On all nine flights the largest median change
+  is 0.0004 m and coverage did not change at the first decimal.
+- **Coarse to fine is no longer worth it by default.** Plain 4 iterations and
+  coarse to fine took 115 / 96 s (HKisland03), 120 / 114 s (AMvalley01) and
+  127 / 107 s (AMtown01) in one session: 6 to 16 percent less, under the
+  25 percent rule, so the default is back to plain 4 iterations. Plain 2
+  iterations is still available.
+- **Tried and dropped:** skipping a propagated plane that matches the current
+  one (no time saved), and precomputing the per source projection terms per
+  pixel (4 to 6 percent faster, more code; not kept).
+- **Limits:** timings are from a 2 core machine with no graphics processor.
+  Rounding differences mean a rerun on another processor can differ in a few
+  pixels, as before.
+
+### Where the dense holes are (why there is no planar prior)
+
+I wanted to add a planar prior for flat, low texture ground (as in ACMP, which
+fills such areas with planes through confident neighbours). Before building it
+I looked at what the empty pixels of the stored 4 iteration maps are, on the 10
+reference views of every flight. Holes are 10 to 45 percent of the pixels (the laser coverage
+reported above is on laser pixels only, 86 to 99 percent, so the two differ). A hole counts as "textureless" if the pixel
+variance in a 12 by 12 window is below the matcher's own cutoff (2e-5), as
+"border" if it is within 40 pixels of the image edge, otherwise "other".
+
+| Flight | Holes | Textureless | Border | Other |
+|---|---|---|---|---|
+| AMtown01 / 02 / 03 | 18 / 17 / 19 % | 3 / 3 / 4 % | 39 / 41 / 38 % | 58 / 56 / 58 % |
+| HKisland01 / 02 / 03 | 36 / 40 / 45 % | 3 / 3 / 2 % | 34 / 32 / 31 % | 63 / 65 / 67 % |
+| AMvalley01 / 02 / 03 | 10 / 13 / 11 % | 0 / 0 / 0 % | 75 / 65 / 64 % | 25 / 35 / 35 % |
+
+On the two maps I looked at (AMtown01 and HKisland03), the "other" holes are
+tree canopy, sea and its shadow, and a strip where the sources do not overlap
+the reference. Flat ground is not what is missing; I did not look into why
+matching fails on canopy and water. A planar prior could at most reach
+the 0 to 4 percent of holes that are textureless, under half a point of
+coverage, and on sea or canopy it would invent surfaces. **Not built.**
+This was a one off check; the script is not in the repo.
 
 ### Run to run noise
 
@@ -700,8 +758,8 @@ aerosfm photos/ --out result/ --dense
 | `--calib-store JSON` | Remember well fixed calibrations; solve weak focal flights again with the stored one |
 | `--camera-id NAME` | Camera name for `--calib-store` when photos have no EXIF make and model |
 | (benchmark) `--gps-seed N` | Draw of the simulated consumer GPS error in `run_benchmark.py` |
-| `--dense-iterations N` | Full size PatchMatch iterations (default 2 with `--coarse-levels 1`, 4 without; plain 2 halves dense time, up to 2.4 points less coverage) |
-| `--coarse-levels N` | Match on images shrunk by 2, 4, 8 first (default 1; 0 gives the old matcher; ignored with `--depth-prior`) |
+| `--dense-iterations N` | Full size PatchMatch iterations (default 4, or 2 with `--coarse-levels`; plain 2 halves dense time, up to 2.4 points less coverage) |
+| `--coarse-levels N` | Match on images shrunk by 2, 4, 8 first (default 0 = off; 1 is 6 to 16 percent faster; ignored with `--depth-prior`) |
 | `--prior-tiles N` | With `--depth-prior`, fit the prior's scale per tile on an N by N grid |
 | `--prior-normals` | With `--depth-prior`, also seed surface normals from the prior |
 

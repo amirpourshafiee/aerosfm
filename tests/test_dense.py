@@ -310,8 +310,7 @@ def test_depth_maps_default_has_no_coarse_levels(tmp_path, monkeypatch):
 
 def test_command_line_coarse_levels():
     parser = cli.build_parser()
-    assert parser.parse_args(["in", "--out", "o", "--dense"]).coarse_levels == 1      # on by default
-    assert parser.parse_args(["in", "--out", "o", "--coarse-levels", "0"]).coarse_levels == 0
+    assert parser.parse_args(["in", "--out", "o", "--dense"]).coarse_levels == 0      # off by default
     assert parser.parse_args(["in", "--out", "o", "--dense", "--coarse-levels", "1"]).coarse_levels == 1
     with pytest.raises(SystemExit):
         parser.parse_args(["in", "--out", "o", "--coarse-levels", "4"])
@@ -322,3 +321,12 @@ def test_cli_passes_coarse_levels_to_depth_maps():
     src = inspect.getsource(cli)
     assert "coarse_levels=coarse" in src and "geometric_iterations=iterations if coarse else None" in src
     assert "coarse = args.coarse_levels if prior is None else 0" in src      # the prior wins
+
+
+def test_candidates_that_land_outside_the_source_image_cost_the_most(stereo):
+    """The matcher stops early on a plane whose patch mostly leaves the source image."""
+    args, _ = stereo
+    ref, sources, K_ref, K_src, rel, zmin, zmax = args
+    far = [(R, t + np.array([1e5, 0.0, 0.0])) for R, t in rel]
+    _, _, cost = mvs.patchmatch(ref, sources, K_ref, K_src, far, zmin, zmax, iterations=2)
+    assert cost.min() > 1.9                               # BAD everywhere

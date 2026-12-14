@@ -91,12 +91,12 @@ def build_parser():
     ap.add_argument("--dense-size", type=int, default=800)
     ap.add_argument("--dense-iterations", type=int, default=None, choices=range(1, 9),
                     metavar="N", help="full size PatchMatch iterations for dense stereo (default "
-                    "2 with --coarse-levels 1, 4 without; plain 2 is about half the time of 4 "
+                    "4, or 2 with --coarse-levels; plain 2 is about half the time of 4 "
                     "with up to 2.4 points less coverage)")
-    ap.add_argument("--coarse-levels", type=int, default=1, choices=range(0, 4), metavar="N",
+    ap.add_argument("--coarse-levels", type=int, default=0, choices=range(0, 4), metavar="N",
                     help="match on images shrunk by 2, 4, 8 first (N levels, 4 iterations each) and "
-                    "start full size matching from that (default 1; 0 = off, which gives the "
-                    "plain matcher; ignored with --depth-prior)")
+                    "start full size matching from that (default 0 = off; 1 is 6 to 16 percent "
+                    "faster with the current matcher; ignored with --depth-prior)")
     ap.add_argument("--single-pass", action="store_true",
                     help="skip the cross view check: faster dense stereo, less accurate")
     ap.add_argument("--depth-prior", action="store_true",

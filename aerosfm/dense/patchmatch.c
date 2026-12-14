@@ -77,10 +77,12 @@ static float source_cost(const Ctx *c, const Patch *p, const float *n, float z, 
     float denom = z * ndotray(c, n, (float)p->u, (float)p->v);
     if (fabsf(denom) < 1e-9f) return BAD;
     float sx = n[0] / c->fx, sy = n[1] / c->fy, s0 = ndotray(c, n, (float)p->u, (float)p->v);
-    float inv = 1.0f / denom, m = 0, m2 = 0, mr = 0;
+    float inv = 1.0f / denom;
     float wmax = (float)c->w - 1.001f, hmax = (float)c->h - 1.001f;
-    int outside = 0;
-    for (int k = 0; k < NS; k++) {
+    const int w = c->w;
+    float fx[NS], fy[NS], val[NS];
+    int idx[NS], outs[NS];
+    for (int k = 0; k < NS; k++) {                          /* where the patch lands */
         float x = (float)p->u + p->dx[k], y = (float)p->v + p->dy[k];
         float t = (s0 + sx * p->dx[k] + sy * p->dy[k]) * inv;
         float X = A[0] * x + A[1] * y + A[2] + b[0] * t;
@@ -88,17 +90,26 @@ static float source_cost(const Ctx *c, const Patch *p, const float *n, float z, 
         float W = A[6] * x + A[7] * y + A[8] + b[2] * t;
         float iw = 1.0f / (W > 1e-6f ? W : 1e-6f);
         float px = X * iw, py = Y * iw;
-        outside += (W <= 1e-6f) | (px < 0) | (py < 0) | (px > wmax) | (py > hmax);
+        outs[k] = (W <= 1e-6f) | (px < 0) | (py < 0) | (px > wmax) | (py > hmax);
         px = fminf(fmaxf(px, 0.0f), wmax);
         py = fminf(fmaxf(py, 0.0f), hmax);
         int ix = (int)px, iy = (int)py;
-        float ax = px - ix, ay = py - iy;
-        const float *q = img + (size_t)iy * c->w + ix;
-        float val = (q[0] * (1 - ax) + q[1] * ax) * (1 - ay)
-                  + (q[c->w] * (1 - ax) + q[c->w + 1] * ax) * ay;
-        m += p->wt[k] * val; m2 += p->wt[k] * val * val; mr += p->wt[k] * val * p->val[k];
+        fx[k] = px - ix; fy[k] = py - iy;
+        idx[k] = iy * w + ix;
     }
+    int outside = 0;
+    for (int k = 0; k < NS; k++) outside += outs[k];
     if (outside > NS / 4) return BAD;
+    for (int k = 0; k < NS; k++) {                          /* bilinear lookup */
+        float ax = fx[k], ay = fy[k];
+        int q = idx[k];
+        val[k] = (img[q] * (1 - ax) + img[q + 1] * ax) * (1 - ay)
+               + (img[q + w] * (1 - ax) + img[q + w + 1] * ax) * ay;
+    }
+    float m = 0, m2 = 0, mr = 0;
+    for (int k = 0; k < NS; k++) {
+        m += p->wt[k] * val[k]; m2 += p->wt[k] * val[k] * val[k]; mr += p->wt[k] * val[k] * p->val[k];
+    }
     float mean = m / p->wsum, var = m2 / p->wsum - mean * mean;
     if (var < 1e-6f) return BAD;
     float cov = mr / p->wsum - mean * p->mean;
