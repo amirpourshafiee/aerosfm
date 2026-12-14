@@ -415,6 +415,68 @@ offset to within 0.5 px, so a real, consistent offset would have shown.
 consumer drone, leaves the AMtown01 number unchanged; even 0.05 degrees only
 lowers it from 0.20 to 0.13 percent. So they were not built.
 
+### Flight headings and the town focal error
+
+A 2025 study of constant pitch drone surveys ([Ho et al., Remote Sensing
+17(12):2030](https://doi.org/10.3390/rs17122030)) found that focal length and
+the vertical optical centre become indeterminate from photos alone when every
+strip is flown the same way, and fixed it with cross strips. That fits the town
+flights: their 80 photos face only two opposite headings (one flight axis),
+while the island and valley flights cover five to seven of eight 45 degree
+heading bins.
+
+Test, done in reverse because the town data holds no cross strip photos: on
+three flights that do have mixed headings, keep only the photos within 22.5
+degrees of the main flight axis, and compare with a random subset of the same
+size (one run each, consumer GPS as before).
+
+| Flight | Photos | Focal, two headings | Focal, mixed | Depth vs laser, two headings | Depth vs laser, mixed |
+|---|---|---|---|---|---|
+| HKisland01 | 43 | 1454 | 1447 | 1.002 | 1.007 |
+| HKisland02 | 42 | 1457 | 1445 | 1.007 | 1.000 |
+| AMvalley01 | 59 | 1440 | 1434 | 0.996 | 1.001 |
+
+Dropping the cross headings raises the focal length every time (6 to 12 px,
+toward the town's 1463 to 1466), but the depth error does not follow: two of
+three two heading subsets are no worse against the laser, and none comes near
+the town's 1.8 percent. So heading variety alone does not explain the town
+error on this evidence, and fetching cross strip town photos (which would need
+new downloads, if the flights have any) was not done. Flat ground remains the
+more likely cause. Caveats: three flights, one random subset each, and the two
+heading subsets also differ in spatial layout.
+
+### Depth prior, retested
+
+The Depth Anything V2 prior was first judged "no gain" before the laser test
+was repaired. It was rerun on the corrected test (10 views per flight, same
+laser pixels, median error in metres), with two additions taken from recent
+PatchMatch work that starts from monocular depth (DVP-MVS, SED-MVS): fitting
+the network's scale per tile of a 4 by 4 grid instead of once per image
+(`--prior-tiles 4`), and seeding surface normals from the prior
+(`--prior-normals`).
+
+| Flight | No prior | Plain prior | Tiled fit | Tiled fit and normals | Prior alone, plain / tiled |
+|---|---|---|---|---|---|
+| AMtown02 | 0.351 | 0.351 | 0.352 | 0.353 | 1.91 / 1.26 |
+| HKisland02 | 0.328 | 0.327 | 0.326 | 0.328 | 3.31 / 1.45 |
+| AMvalley02 | 0.353 | 0.353 | 0.353 | 0.354 | 3.56 / 1.63 |
+
+- **Still no gain.** Every variant lands within 0.002 m of no prior. Normals
+  make the error beside depth jumps slightly worse (0.565 to 0.577 m on
+  AMtown02, 0.496 to 0.510 m on HKisland02).
+- The tiled fit does make the prior itself much better (1.3 to 1.6 m instead of
+  1.9 to 3.6 m), but it is still four times worse than stereo, and PatchMatch
+  reaches the same answer from a random start.
+- **It does not buy speed either.** At 2 PatchMatch iterations instead of 4,
+  with or without the prior, the error is the same as at 4 iterations (0.350 /
+  0.331 m without, 0.352 / 0.329 m with) and coverage drops about 1.5 points
+  either way. The prior costs about 4 seconds of network time per image on CPU.
+- Side finding: 2 iterations took 361 to 367 s against 551 to 608 s logged
+  earlier for 4 (different sessions, so rough). That is a cheaper setting worth
+  testing on all flights; the default was not changed on two flights' evidence.
+
+The prior stays optional and off by default.
+
 ### Shadow check on heights
 
 A shadow is a second ruler for height that needs no laser and no focal length:
@@ -482,7 +544,9 @@ aerosfm photos/ --out result/ --dense
 | `--learned` | Add ALIKED + LightGlue matches (did not help on the test data) |
 | `--mapper global` | GLOMAP instead of incremental mapping |
 | `--subpixel` | Align keypoint patches (did not help on the test data) |
-| `--depth-prior` | Seed dense stereo with Depth Anything V2 (no measured gain) |
+| `--depth-prior` | Seed dense stereo with Depth Anything V2 (no measured gain, retested on the corrected laser test) |
+| `--prior-tiles N` | With `--depth-prior`, fit the prior's scale per tile on an N by N grid |
+| `--prior-normals` | With `--depth-prior`, also seed surface normals from the prior |
 
 Outputs: `result/sfm/sparse/` (COLMAP model), `result/sfm/camera.json` (solved
 camera), `result/sfm/report.json` (timings, warnings, whether the optical centre

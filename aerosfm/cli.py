@@ -86,6 +86,10 @@ def build_parser():
                     help="skip the cross view check: faster dense stereo, less accurate")
     ap.add_argument("--depth-prior", action="store_true",
                     help="seed dense stereo with Depth Anything V2 (no measured gain)")
+    ap.add_argument("--prior-tiles", type=int, default=1,
+                    help="with --depth-prior: fit the prior's scale per tile on an N by N grid")
+    ap.add_argument("--prior-normals", action="store_true",
+                    help="with --depth-prior: also seed surface normals from the prior")
     return ap
 
 
@@ -131,7 +135,7 @@ def main(argv=None):
         prior = None
         if args.depth_prior:
             from .dense.prior import DepthPrior
-            prior = DepthPrior()
+            prior = DepthPrior(tiles=args.prior_tiles, normals=args.prior_normals)
         views, maps = mvs.depth_maps(rec, image_dir, args.dense_size, prior=prior, log=print,
                                      geometric=not args.single_pass)
         points, colors, _ = mvs.fuse(views, maps)

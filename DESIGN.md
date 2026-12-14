@@ -41,7 +41,9 @@ default scores 93.3).
 | Stronger edge weights in the matching window, color guided filtering | Edge aware stereo | No gain |
 | 8 source views instead of 4 | Pixelwise view selection (COLMAP) | 7 percent lower median error on the same pixels, but fewer pixels and twice the second pass time. Not used |
 | Shadow lengths as a second height ruler | Sun angle photogrammetry | Reads height scale with about 2 percent noise and 2 to 4 percent bias on one scene. Catches large errors, **too coarse** to correct a 2 percent one. A check, not in the pipeline |
-| Deep depth prior, geometric verification | MP-SfM, foundation depth models | **No gain** on real data against LiDAR (measured before the laser test was repaired, not rerun). Optional |
+| Deep depth prior, geometric verification | MP-SfM, foundation depth models | **No gain** on real data against LiDAR, rerun on the corrected laser test: within 0.002 m of no prior on three flights, also with no speed benefit at fewer iterations. Optional |
+| Per tile prior scale fit, prior normals | DVP-MVS, SED-MVS (PatchMatch seeded from monocular depth) | Tiles make the prior itself 30 to 55 percent better, final depth unchanged; normals slightly worse at depth jumps. **Optional, off** |
+| Cross strips (mixed headings) for focal length | Ho et al. 2025, constant pitch flight indeterminacy | Dropping cross headings on three mixed flights raises focal 6 to 12 px but does not reproduce the town depth error. **Does not explain it**; no change |
 | Warn when the flight fixes focal length weakly | Photogrammetric network design (precision from the normal equations) | **Kept.** On nine flights it flags the three with a 1.7 to 1.9 percent focal error and none of the six within 0.8 percent; threshold (0.05 percent) fitted to those flights |
 | Camera tilt priors from the IMU and gimbal | Aerial triangulation with direct georeferencing | **Not built.** No measurable effect at consumer accuracy (0.5 to 1 degree) |
 | Distortion centre separate from the optical centre | Decentred lens models | **Rejected.** Lands 12 to 43 px off, differently per flight; no depth gain |

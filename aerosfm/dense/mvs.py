@@ -174,7 +174,10 @@ def depth_maps(rec, image_dir, max_size=800, sources=4, iterations=4, prior=None
     for n, i in enumerate(chosen):
         v = views[i]
         init = prior(v, obs[i][1], *depth_range(v, obs[i][1])) if prior else None
-        first[i] = match(i, init=init, iterations=iterations, seed=i + 1)
+        kw = {}
+        if isinstance(init, tuple):                    # prior also proposed normals
+            init, kw["init_normal"] = init
+        first[i] = match(i, init=init, iterations=iterations, seed=i + 1, **kw)
         log(f"[dense] {n + 1}/{len(chosen)} {v['name']}")
 
     maps = {}
