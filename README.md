@@ -650,6 +650,58 @@ the 0 to 4 percent of holes that are textureless, under half a point of
 coverage, and on sea or canopy it would invent surfaces. **Not built.**
 This was a one off check; the script is not in the repo.
 
+### Where the sparse time goes, and faster SIFT (option)
+
+Time split of the full aerosfm run on eight flights (AMtown01 is left out:
+its features were cached). Mean total 547 s, so the sparse stage takes about
+five times as long as dense stereo does now (about 115 s).
+
+| Stage | Share of time | Range over flights |
+|---|---|---|
+| SIFT feature extraction | 36 % | 28 to 49 % |
+| Feature matching | 18 % | 12 to 27 % |
+| Geometric verification | 3 % | 2 to 6 % |
+| Mapping (incremental) | 30 % | 16 to 42 % |
+| Final bundle adjustment | 13 % | 7 to 19 % |
+
+Extraction is slow, I believe, because COLMAP's SIFT starts by doubling the
+image (`first_octave = -1`), so a 1600 pixel image is processed at 3200 pixels.
+Setting it to 0 cut extraction 3.4 to 3.8 times on the three flights. It
+does not depend much on the feature cap (measured on 6 images: 2.1 s per
+image at 8192 features, 2.3 s at 2048). `--fast-sift` sets `first_octave = 0`. The
+rule written before the runs: make it the default only if on every flight
+AUC@5 stays within 0.5 points, AUC@1 within 2, focal within 5 px, and total time
+drops by 25 percent. One run each, same session as the default:
+
+| Flight | Setting | AUC@1 | AUC@5 | Seconds | Laser same / turned | Depth vs laser |
+|---|---|---|---|---|---|---|
+| HKisland01 | default | 56.4 | 91.2 | 572 | 0.204 / 0.390 m | 1.0034 |
+| | `--fast-sift` | 60.1 | 92.0 | 240 | 0.205 / 0.379 m | 1.0045 |
+| | fast SIFT, 1200 px | 60.1 | 92.0 | 147 | 0.207 / 0.378 m | 1.0033 |
+| AMtown02 | default | 67.7 | 93.5 | 417 | 0.256 / 0.424 m | 1.0183 |
+| | `--fast-sift` | 64.1 | 92.8 | 247 | 0.260 / 0.417 m | 1.0200 |
+| | fast SIFT, 1200 px | 57.6 | 91.5 | 140 | 0.259 / 0.419 m | 1.0183 |
+| AMvalley01 | default | 50.0 | 88.2 | 744 | 0.374 / 0.407 m | 1.0001 |
+| | `--fast-sift` | 50.1 | 88.2 | 635 | 0.378 / 0.409 m | 1.0002 |
+| | fast SIFT, 1200 px | 49.3 | 88.0 | 309 | 0.379 / 0.409 m | 1.0004 |
+
+- **The rule fails, so it is not the default.** On AMtown02 `--fast-sift` loses
+  0.7 AUC@5 and 3.6 AUC@1 (town noise from the GPS draw is 0.33 and 1.7), and on
+  AMvalley01 it saves only 15 percent because mapping dominates there. The
+  1200 pixel variant loses 2.0 AUC@5 and 10 AUC@1 on AMtown02.
+- **The laser sees no loss.** Same and turned distances and depth ratios are
+  equal within about 0.01 m and 0.002 on all three flights, for every setting.
+  So the lower reference scores on AMtown02 are not confirmed by the laser;
+  the reference poses may reward the doubled image's finer features, or it may
+  be a real small loss the laser check is too coarse to see (it cannot see
+  differences under about 0.3 degrees). I cannot tell which from this data.
+- **HKisland01 gains** 0.8 AUC@5 and 3.7 AUC@1 with it, more than the island
+  noise (0.03). Three flights are too few to say when it helps.
+- **Use it** when time matters more than the last point of reference score:
+  1.2 times faster on valley flights, 1.7 to 2.4 times on town and island
+  flights, with fewer sparse points (HKisland01 44 thousand against 77
+  thousand). Not tested with the dense stage, or on the other six flights.
+
 ### Run to run noise
 
 How much of a difference between two runs is noise? The only random input to
@@ -759,6 +811,7 @@ aerosfm photos/ --out result/ --dense
 | `--camera-id NAME` | Camera name for `--calib-store` when photos have no EXIF make and model |
 | (benchmark) `--gps-seed N` | Draw of the simulated consumer GPS error in `run_benchmark.py` |
 | `--dense-iterations N` | Full size PatchMatch iterations (default 4, or 2 with `--coarse-levels`; plain 2 halves dense time, up to 2.4 points less coverage) |
+| `--fast-sift` | Skip SIFT's doubled first image: 1.2 to 2.4 times faster overall, reference AUC@5 +0.8 to -0.7 on three flights; laser check unchanged |
 | `--coarse-levels N` | Match on images shrunk by 2, 4, 8 first (default 0 = off; 1 is 6 to 16 percent faster; ignored with `--depth-prior`) |
 | `--prior-tiles N` | With `--depth-prior`, fit the prior's scale per tile on an N by N grid |
 | `--prior-normals` | With `--depth-prior`, also seed surface normals from the prior |

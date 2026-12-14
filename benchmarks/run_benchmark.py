@@ -125,6 +125,10 @@ ABLATIONS = {
     "no_gps_ba": {"gps_bundle_adjustment": False},
     "no_self_calibration": {"self_calibrate": False},
     "simple_radial": {"camera_model": "SIMPLE_RADIAL"},
+    "sift_octave0": {"sift_first_octave": 0},
+    "size_1200": {"max_image_size": 1200},
+    "size_1200_octave0": {"max_image_size": 1200, "sift_first_octave": 0},
+    "features_4096": {"max_features": 4096},
 }
 
 

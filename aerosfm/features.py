@@ -16,16 +16,25 @@ _PIXEL_OFFSET = 0.5
 
 
 def extract_sift(db_path, image_dir, names, camera_model="SIMPLE_RADIAL",
-                 max_image_size=1600, max_features=8192):
+                 max_image_size=1600, max_features=8192, first_octave=-1):
     reader = pycolmap.ImageReaderOptions()
     reader.camera_model = camera_model
     opts = pycolmap.FeatureExtractionOptions()
     opts.max_image_size = max_image_size
     opts.sift.max_num_features = max_features
+    opts.sift.first_octave = first_octave        # -1 doubles the image first: slow, finer scales
     pycolmap.extract_features(db_path, image_dir, image_names=list(names),
                               camera_mode=pycolmap.CameraMode.SINGLE,
                               reader_options=reader, extraction_options=opts,
                               device=pycolmap.Device.cpu)
+
+
+def sift_cache_name(camera_model, max_image_size, max_features=8192, first_octave=-1):
+    """File name of the reusable SIFT database. Default settings keep the old name, so
+    caches made before these options existed are still found."""
+    tag = ("" if max_features == 8192 else f"_f{max_features}") + \
+          ("" if first_octave == -1 else f"_o{first_octave}")
+    return f"sift_{camera_model}_{max_image_size}{tag}.db"
 
 
 def write_pairs_file(path, names, pairs):
@@ -67,7 +76,7 @@ class Learned:
 
 def build_database(work_dir, image_dir, names, pairs, detectors=("sift",),
                    camera_model="RADIAL", max_image_size=1600, cache=None,
-                   timings=None):
+                   timings=None, max_features=8192, first_octave=-1):
     """Create work_dir/database.db with merged keypoints, raw matches and
     verified two view geometries. Returns its path.
 
@@ -84,10 +93,11 @@ def build_database(work_dir, image_dir, names, pairs, detectors=("sift",),
     write_pairs_file(pairs_path, names, pairs)
 
     # SIFT database (also provides the image and camera tables).
-    base = cache / f"sift_{camera_model}_{max_image_size}.db"
+    base = cache / sift_cache_name(camera_model, max_image_size, max_features, first_octave)
     start = time.time()
     if not base.exists():
-        extract_sift(base, image_dir, names, camera_model, max_image_size)
+        extract_sift(base, image_dir, names, camera_model, max_image_size, max_features,
+                     first_octave)
     timings["sift_extract"] = time.time() - start
 
     with pycolmap.Database.open(base) as db:

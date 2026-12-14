@@ -68,6 +68,10 @@ def build_parser():
     ap.add_argument("--gps-sigma", type=float, nargs=2, default=(2.0, 4.0),
                     metavar=("HORIZ", "VERT"), help="GPS accuracy in meters (RTK: 0.03 0.05)")
     ap.add_argument("--max-image-size", type=int, default=1600)
+    ap.add_argument("--fast-sift", action="store_true",
+                    help="skip SIFT's doubled first image: feature extraction about 3.5 times "
+                    "faster, 1.2 to 2.4 times faster overall; reference pose scores change "
+                    "by +0.8 to -0.7 AUC@5 (see README)")
     ap.add_argument("--hfov", type=float,
                     help="horizontal field of view in degrees, if known (from the drone's "
                          "specification); essential for straight down flights")
@@ -121,7 +125,8 @@ def main(argv=None):
     if not priors:
         print("[warn] no GPS: the model will have arbitrary scale and orientation")
     cfg = pipeline.Config(max_image_size=args.max_image_size, gps_sigma=tuple(args.gps_sigma),
-                          mapper=args.mapper, subpixel=args.subpixel)
+                          mapper=args.mapper, subpixel=args.subpixel,
+                          sift_first_octave=0 if args.fast_sift else -1)
     if args.hfov:
         cfg.focal_px = focal_from_hfov(image_dir / names[0], args.hfov)
     if args.camera:

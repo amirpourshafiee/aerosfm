@@ -19,6 +19,8 @@ class Config:
     detectors: tuple = ("sift",)         # add "aliked" for ALIKED + LightGlue
     camera_model: str = "RADIAL"         # f, cx, cy, k1, k2
     max_image_size: int = 1600
+    sift_first_octave: int = -1          # 0 skips the doubled image: about 3 times faster extraction
+    max_features: int = 8192             # per image, SIFT
     sequential_window: int = 4
     spatial_neighbors: int = 8
     mapper: str = "incremental"          # or "global" (faster, less accurate)
@@ -175,7 +177,7 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
     log(f"[pairs] {len(chosen)} of {len(names) * (len(names) - 1) // 2}")
     db = features.build_database(work, image_dir, names, chosen, cfg.detectors,
                                  cfg.camera_model, cfg.max_image_size, cache,
-                                 report["timings"])
+                                 report["timings"], cfg.max_features, cfg.sift_first_octave)
     if priors:
         mapping.write_pose_priors(db, priors, cfg.gps_sigma)
     if cfg.camera_params is not None:
