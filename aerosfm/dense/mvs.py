@@ -60,6 +60,62 @@ def patchmatch(ref, sources, K_ref, K_src, rel_poses, zmin, zmax, init=None,
     return depth, normal, cost
 
 
+def scaled_view(view, factor):
+    """Gray image and intrinsics of a view shrunk by factor (0 < factor <= 1).
+    Pixel coordinates are continuous (centre of pixel 0 is 0.5), so the
+    intrinsics scale exactly with the image size."""
+    gray = view["gray"]
+    if factor >= 1:
+        return gray, view["K"]
+    h, w = gray.shape
+    w2, h2 = max(8, round(w * factor)), max(8, round(h * factor))
+    small = cv2.resize(gray, (w2, h2), interpolation=cv2.INTER_AREA)
+    K = np.diag([w2 / w, h2 / h, 1.0]) @ view["K"]
+    return np.ascontiguousarray(small, np.float32), K
+
+
+def upsample_state(depth, normal, shape):
+    """Nearest neighbour copy of a coarse depth and normal map to shape (h, w).
+    Nearest keeps depth jumps sharp; the next level refines the result."""
+    h, w = shape
+    d = cv2.resize(depth, (w, h), interpolation=cv2.INTER_NEAREST)
+    n = cv2.resize(normal, (w, h), interpolation=cv2.INTER_NEAREST)
+    n = n / np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-6)
+    return np.ascontiguousarray(d, np.float32), np.ascontiguousarray(n, np.float32)
+
+
+def coarse_to_fine(ref, sources, rel_poses, zmin, zmax, factors, iterations, seed=1,
+                   init=None, init_normal=None):
+    """Matches on shrunken images first and starts each finer level from the
+    previous result. ref and sources are view dicts. factors lists the shrink
+    factors of the coarse levels, coarsest first (for example [0.25, 0.5]);
+    iterations has one count per coarse level plus a last one for full size.
+    Returns depth, normal, cost at full size, like patchmatch. The coarse
+    result keeps its worst pixels (no cost cut): a rough guess beats a random
+    start for the next level."""
+    assert len(iterations) == len(factors) + 1
+    depth = normal = None
+    for factor, its in zip(factors, iterations):
+        g, K = scaled_view(ref, factor)
+        srcs = [scaled_view(s, factor) for s in sources]
+        kw = {}
+        if depth is not None:
+            kw["init"], kw["init_normal"] = upsample_state(depth, normal, g.shape)
+        depth, normal, _ = patchmatch(g, [s[0] for s in srcs], K, [s[1] for s in srcs],
+                                      rel_poses, zmin, zmax, iterations=its, seed=seed, **kw)
+    h, w = ref["gray"].shape
+    kw = {}
+    if depth is not None:
+        kw["init"], kw["init_normal"] = upsample_state(depth, normal, (h, w))
+    elif init is not None:
+        kw["init"] = init
+        if init_normal is not None:
+            kw["init_normal"] = init_normal
+    return patchmatch(ref["gray"], [s["gray"] for s in sources], ref["K"],
+                      [s["K"] for s in sources], rel_poses, zmin, zmax,
+                      iterations=iterations[-1], seed=seed, **kw)
+
+
 def median_filter(depth, radius=2):
     """Median over a (2 radius + 1) square window, radius at most 4. Zeros are
     holes: neither used nor filled."""
@@ -138,12 +194,19 @@ def depth_range(view, xyz, margin=0.15):
 
 
 def depth_maps(rec, image_dir, max_size=800, sources=4, iterations=4, prior=None,
-               image_ids=None, log=lambda *_: None, geometric=True):
+               image_ids=None, log=lambda *_: None, geometric=True, coarse_levels=0,
+               coarse_iterations=4, geometric_iterations=None):
     """Returns (views, maps) with maps[image_id] = dict(depth, cost, sources).
 
     With geometric, a second and shorter pass also asks every depth to agree
     with the source views' own first pass depth. That needs a first pass for
-    each source, including sources that are not in image_ids."""
+    each source, including sources that are not in image_ids.
+
+    coarse_levels (0 to 3) matches first on images shrunk by 2, 4, 8 with
+    coarse_iterations each, and starts the full size first pass from that
+    result, so `iterations` then counts full size iterations only. A depth
+    prior is not used together with it. geometric_iterations sets the length of
+    the second pass (default half of iterations, at least 1)."""
     views = load_views(rec, image_dir, max_size)
     obs = sparse_observations(rec)
     wanted = list(image_ids) if image_ids is not None else sorted(views)
@@ -158,15 +221,21 @@ def depth_maps(rec, image_dir, max_size=800, sources=4, iterations=4, prior=None
             chosen[j] = neighbours(j)
     chosen = {i: src for i, src in chosen.items() if src}
 
-    def match(i, **kw):
+    def match(i, coarse=False, **kw):
         v, src = views[i], chosen[i]
         rel = []
         for j in src:
             R = views[j]["R"] @ v["R"].T
             rel.append((R, views[j]["t"] - R @ v["t"]))
         zmin, zmax = depth_range(v, obs[i][1])
-        depth, normal, cost = patchmatch(v["gray"], [views[j]["gray"] for j in src], v["K"],
-                                         [views[j]["K"] for j in src], rel, zmin, zmax, **kw)
+        if coarse:
+            factors = [0.5 ** k for k in range(coarse_levels, 0, -1)]
+            its = [coarse_iterations] * coarse_levels + [kw.pop("iterations")]
+            depth, normal, cost = coarse_to_fine(v, [views[j] for j in src], rel, zmin, zmax,
+                                                 factors, its, **kw)
+        else:
+            depth, normal, cost = patchmatch(v["gray"], [views[j]["gray"] for j in src], v["K"],
+                                             [views[j]["K"] for j in src], rel, zmin, zmax, **kw)
         depth[cost > 0.6] = 0
         return depth, normal, cost
 
@@ -177,7 +246,8 @@ def depth_maps(rec, image_dir, max_size=800, sources=4, iterations=4, prior=None
         kw = {}
         if isinstance(init, tuple):                    # prior also proposed normals
             init, kw["init_normal"] = init
-        first[i] = match(i, init=init, iterations=iterations, seed=i + 1, **kw)
+        first[i] = match(i, coarse=coarse_levels > 0 and prior is None, init=init,
+                         iterations=iterations, seed=i + 1, **kw)
         log(f"[dense] {n + 1}/{len(chosen)} {v['name']}")
 
     maps = {}
@@ -187,7 +257,8 @@ def depth_maps(rec, image_dir, max_size=800, sources=4, iterations=4, prior=None
         if geometric:
             unknown = np.zeros_like(depth)
             depth, _, cost = match(
-                i, init=depth, init_normal=normal, iterations=max(1, iterations // 2),
+                i, init=depth, init_normal=normal,
+                iterations=geometric_iterations or max(1, iterations // 2),
                 source_depths=[first[j][0] if j in first else unknown for j in chosen[i]],
                 seed=i + 1001)
             log(f"[dense] cross view check {n + 1}/{len(todo)} {views[i]['name']}")

@@ -198,7 +198,7 @@ def test_command_line_prior_options():
 
 def test_command_line_dense_iterations():
     parser = cli.build_parser()
-    assert parser.parse_args(["in", "--out", "o", "--dense"]).dense_iterations == 4
+    assert parser.parse_args(["in", "--out", "o", "--dense"]).dense_iterations is None   # 2 with coarse, else 4
     assert parser.parse_args(["in", "--out", "o", "--dense", "--dense-iterations", "2"]).dense_iterations == 2
     with pytest.raises(SystemExit):
         parser.parse_args(["in", "--out", "o", "--dense-iterations", "0"])
@@ -208,5 +208,117 @@ def test_cli_passes_dense_iterations_to_depth_maps(tmp_path, monkeypatch):
     """The option reaches the matcher; nothing else about the dense call changes."""
     import inspect
     src = inspect.getsource(cli)
-    assert "iterations=args.dense_iterations" in src
+    assert "args.dense_iterations or (2 if coarse else 4)" in src
     assert inspect.signature(mvs.depth_maps).parameters["iterations"].default == 4
+
+
+# ---- coarse to fine matching -------------------------------------------------
+
+def _view_dicts():
+    views = _views()
+    return [{"name": f"{i}.png", "K": K, "R": R, "t": t, "gray": g.astype(np.float32),
+             "bgr": np.zeros((*g.shape, 3), np.uint8)} for i, (g, _, R, t) in enumerate(views)]
+
+
+def test_scaled_view_keeps_the_projection_geometry():
+    view = _view_dicts()[0]
+    gray, K2 = mvs.scaled_view(view, 0.5)
+    assert gray.shape == (120, 160) and gray.dtype == np.float32
+    X = np.array([3.0, -2.0, 40.0])
+    full = K @ X
+    half = K2 @ X
+    np.testing.assert_allclose(half[:2] / half[2], 0.5 * full[:2] / full[2], rtol=1e-9)
+    same, K1 = mvs.scaled_view(view, 1.0)
+    assert same is view["gray"] and K1 is view["K"]
+
+
+def test_upsample_state_gives_unit_normals_and_keeps_depth_jumps():
+    depth = np.array([[10.0, 10.0, 20.0, 20.0]] * 2, np.float32)
+    normal = np.zeros((2, 4, 3), np.float32)
+    normal[..., 2] = -2.0                                  # not unit length on purpose
+    d, n = mvs.upsample_state(depth, normal, (4, 8))
+    assert d.shape == (4, 8) and n.shape == (4, 8, 3)
+    assert set(np.unique(d)) == {10.0, 20.0}               # no blended values
+    np.testing.assert_allclose(np.linalg.norm(n, axis=2), 1.0, atol=1e-6)
+
+
+def test_coarse_to_fine_without_levels_is_plain_patchmatch(stereo):
+    args, _ = stereo
+    ref, sources, K_ref, K_src, rel, zmin, zmax = args
+    view = {"gray": ref, "K": K_ref}
+    srcs = [{"gray": g, "K": k} for g, k in zip(sources, K_src)]
+    a = mvs.coarse_to_fine(view, srcs, rel, zmin, zmax, [], [3], seed=7)[0]
+    b = mvs.patchmatch(*args, iterations=3, seed=7)[0]
+    np.testing.assert_array_equal(a, b)
+
+
+def test_coarse_to_fine_recovers_known_depth_with_one_full_size_iteration(stereo):
+    args, truth = stereo
+    ref, sources, K_ref, K_src, rel, zmin, zmax = args
+    view = {"gray": ref, "K": K_ref}
+    srcs = [{"gray": g, "K": k} for g, k in zip(sources, K_src)]
+    depth, normal, cost = mvs.coarse_to_fine(view, srcs, rel, zmin, zmax, [0.5], [4, 1], seed=3)
+    assert depth.shape == truth.shape and normal.shape == truth.shape + (3,)
+    assert _accuracy(depth, truth) > 0.8
+    np.testing.assert_allclose(np.linalg.norm(normal, axis=2), 1.0, atol=1e-4)
+    again = mvs.coarse_to_fine(view, srcs, rel, zmin, zmax, [0.5], [4, 1], seed=3)[0]
+    np.testing.assert_array_equal(depth, again)           # deterministic
+
+
+def test_coarse_to_fine_rejects_a_wrong_iteration_list(stereo):
+    args, _ = stereo
+    ref, sources, K_ref, K_src, rel, zmin, zmax = args
+    view = {"gray": ref, "K": K_ref}
+    srcs = [{"gray": g, "K": k} for g, k in zip(sources, K_src)]
+    with pytest.raises(AssertionError):
+        mvs.coarse_to_fine(view, srcs, rel, zmin, zmax, [0.5], [4], seed=1)
+
+
+def _patched_scene(monkeypatch):
+    loaded = dict(enumerate(_view_dicts()))
+    monkeypatch.setattr(mvs, "load_views", lambda *a: loaded)
+    monkeypatch.setattr(mvs, "sparse_observations",
+                        lambda rec: {i: (set(), np.ones(50)) for i in loaded})
+    monkeypatch.setattr(mvs, "select_sources",
+                        lambda rec, v, o, i, n: [j for j in loaded if j != i][:n])
+    monkeypatch.setattr(mvs, "depth_range", lambda view, obs: (30.0, 55.0))
+
+
+def test_depth_maps_coarse_levels_add_smaller_matches_before_each_full_size_one(tmp_path, monkeypatch):
+    _patched_scene(monkeypatch)
+    real, shapes = mvs.patchmatch, []
+
+    def spy(ref, *a, **kw):
+        shapes.append((ref.shape, kw.get("source_depths") is not None, kw["iterations"]))
+        return real(ref, *a, **kw)
+
+    monkeypatch.setattr(mvs, "patchmatch", spy)
+    _, maps = mvs.depth_maps(None, tmp_path, image_ids=[0], iterations=1, coarse_levels=2,
+                             coarse_iterations=3, geometric_iterations=2)
+    first = [s for s in shapes if not s[1]]
+    assert len(first) == 5 * 3                              # per view: 1/4, 1/2, full
+    assert first[:3] == [((60, 80), False, 3), ((120, 160), False, 3), ((240, 320), False, 1)]
+    assert [s for s in shapes if s[1]] == [((240, 320), True, 2)]   # second pass: full size only
+    assert _accuracy(maps[0]["depth"], _views()[0][1]) > 0.7
+
+
+def test_depth_maps_default_has_no_coarse_levels(tmp_path, monkeypatch):
+    import inspect
+    p = inspect.signature(mvs.depth_maps).parameters
+    assert p["coarse_levels"].default == 0 and p["geometric_iterations"].default is None
+
+
+def test_command_line_coarse_levels():
+    parser = cli.build_parser()
+    assert parser.parse_args(["in", "--out", "o", "--dense"]).coarse_levels == 1      # on by default
+    assert parser.parse_args(["in", "--out", "o", "--coarse-levels", "0"]).coarse_levels == 0
+    assert parser.parse_args(["in", "--out", "o", "--dense", "--coarse-levels", "1"]).coarse_levels == 1
+    with pytest.raises(SystemExit):
+        parser.parse_args(["in", "--out", "o", "--coarse-levels", "4"])
+
+
+def test_cli_passes_coarse_levels_to_depth_maps():
+    import inspect
+    src = inspect.getsource(cli)
+    assert "coarse_levels=coarse" in src and "geometric_iterations=iterations if coarse else None" in src
+    assert "coarse = args.coarse_levels if prior is None else 0" in src      # the prior wins

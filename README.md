@@ -544,6 +544,54 @@ coverage drops by 2 points or less, and time drops by at least 25 percent.
 - **Verdict:** the default stays at 4. `--dense-iterations 2` is available
   when time matters more than the last 2 percent of coverage.
 
+### Coarse to fine matching (now the default)
+
+The idea: match on half size images first (4 iterations, about a quarter of the
+pixels), copy that depth and surface direction up to full size, then run only 2
+full size iterations (`aerosfm/dense/mvs.py`, `coarse_to_fine`). The second pass
+(the cross view check) also runs 2 iterations. I expected it to fill more of
+the flat, low texture areas. **It does not**: coverage is not higher than with 4
+plain iterations. What it gives is speed at about the same accuracy.
+
+The rule was written down before the nine flight run (in my working notes, not
+in the repo): make it the default only if median error stays within 0.005 m on
+every flight, coverage drops by at most 2 points on every flight, and time
+drops by at least 25 percent. Same 10 views per flight and the same laser pixels
+as the two iteration test above; "4" is the stored 4 iteration result.
+
+| Flight | Median error, 4 / coarse | Coverage, 4 / coarse | Error beside depth jumps, 4 / coarse |
+|---|---|---|---|
+| AMtown01 | 0.247 / 0.250 m | 85.9 / 85.7 % | 0.488 / 0.509 m |
+| AMtown02 | 0.351 / 0.355 m | 87.7 / 87.5 % | 0.565 / 0.584 m |
+| AMtown03 | 0.334 / 0.337 m | 85.9 / 85.7 % | 0.615 / 0.626 m |
+| HKisland01 | 0.279 / 0.279 m | 90.8 / 91.1 % | 0.357 / 0.358 m |
+| HKisland02 | 0.328 / 0.329 m | 88.4 / 88.7 % | 0.497 / 0.506 m |
+| HKisland03 | 0.369 / 0.372 m | 86.7 / 87.1 % | 0.550 / 0.558 m |
+| AMvalley01 | 0.361 / 0.361 m | 98.8 / 98.8 % | 0.534 / 0.539 m |
+| AMvalley02 | 0.353 / 0.354 m | 97.6 / 97.6 % | 0.549 / 0.549 m |
+| AMvalley03 | 0.318 / 0.316 m | 98.9 / 98.9 % | 0.512 / 0.514 m |
+
+- **Rule:** passed. The largest median change is +0.004 m (AMtown02), the
+  largest coverage drop 0.2 points.
+- **Time:** 424, 381 and 389 s on AMtown01, HKisland03 and AMvalley01, against
+  748, 678 and 678 s at 4 iterations in an earlier session (43 to 44 percent
+  less). Machine speed differs between sessions, so I repeated HKisland03 in
+  one session: 564 s at 4 iterations, 410 s coarse to fine, **27 percent less**.
+  Take 27 to 44 percent. Plain 2 iterations took 357, 334 and 316 s on those
+  three, so coarse to fine is 14 to 23 percent slower than that, and keeps
+  the coverage that plain 2 iterations lost (HKisland03 87.1 against 84.3 percent).
+- **What it costs:** the error beside depth jumps rises by 0.01 to 0.02 m on the
+  three town flights (2 to 4 percent), and by under 0.01 m elsewhere. That
+  measure was not part of the rule.
+- **Not tested:** three coarse levels, a coarse level without the second
+  pass, other image sizes, and the depth prior (it is not used together with it).
+- **Back to the old matcher:** `--coarse-levels 0` (then 4 iterations again).
+  Reruns of the old path reproduce the stored 4 iteration maps exactly.
+
+On AMtown01 the other settings tried were one full size iteration (299 s,
+coverage 84.7, median 0.255 m: too lossy) and two coarse levels (450 s, same
+accuracy as one).
+
 ### Run to run noise
 
 How much of a difference between two runs is noise? The only random input to
@@ -652,7 +700,8 @@ aerosfm photos/ --out result/ --dense
 | `--calib-store JSON` | Remember well fixed calibrations; solve weak focal flights again with the stored one |
 | `--camera-id NAME` | Camera name for `--calib-store` when photos have no EXIF make and model |
 | (benchmark) `--gps-seed N` | Draw of the simulated consumer GPS error in `run_benchmark.py` |
-| `--dense-iterations N` | PatchMatch iterations (default 4; 2 halves dense time, same accuracy, up to 2.4 points less coverage) |
+| `--dense-iterations N` | Full size PatchMatch iterations (default 2 with `--coarse-levels 1`, 4 without; plain 2 halves dense time, up to 2.4 points less coverage) |
+| `--coarse-levels N` | Match on images shrunk by 2, 4, 8 first (default 1; 0 gives the old matcher; ignored with `--depth-prior`) |
 | `--prior-tiles N` | With `--depth-prior`, fit the prior's scale per tile on an N by N grid |
 | `--prior-normals` | With `--depth-prior`, also seed surface normals from the prior |
 

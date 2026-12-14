@@ -89,9 +89,14 @@ def build_parser():
                     help="export pinhole images and poses (input for 3D Gaussian Splatting)")
     ap.add_argument("--dense", action="store_true", help="dense cloud, DSM and orthophoto")
     ap.add_argument("--dense-size", type=int, default=800)
-    ap.add_argument("--dense-iterations", type=int, default=4, choices=range(1, 9),
-                    metavar="N", help="PatchMatch iterations for dense stereo (default 4; 2 is "
-                    "about half the time, same accuracy, up to 2.4 points less coverage)")
+    ap.add_argument("--dense-iterations", type=int, default=None, choices=range(1, 9),
+                    metavar="N", help="full size PatchMatch iterations for dense stereo (default "
+                    "2 with --coarse-levels 1, 4 without; plain 2 is about half the time of 4 "
+                    "with up to 2.4 points less coverage)")
+    ap.add_argument("--coarse-levels", type=int, default=1, choices=range(0, 4), metavar="N",
+                    help="match on images shrunk by 2, 4, 8 first (N levels, 4 iterations each) and "
+                    "start full size matching from that (default 1; 0 = off, which gives the "
+                    "plain matcher; ignored with --depth-prior)")
     ap.add_argument("--single-pass", action="store_true",
                     help="skip the cross view check: faster dense stereo, less accurate")
     ap.add_argument("--depth-prior", action="store_true",
@@ -154,9 +159,12 @@ def main(argv=None):
         if args.depth_prior:
             from .dense.prior import DepthPrior
             prior = DepthPrior(tiles=args.prior_tiles, normals=args.prior_normals)
+        coarse = args.coarse_levels if prior is None else 0
+        iterations = args.dense_iterations or (2 if coarse else 4)
         views, maps = mvs.depth_maps(rec, image_dir, args.dense_size, prior=prior, log=print,
-                                     geometric=not args.single_pass,
-                                     iterations=args.dense_iterations)
+                                     geometric=not args.single_pass, iterations=iterations,
+                                     coarse_levels=coarse,
+                                     geometric_iterations=iterations if coarse else None)
         points, colors, _ = mvs.fuse(views, maps)
         if not len(points):
             print("error: dense stereo produced no consistent points", file=sys.stderr)
