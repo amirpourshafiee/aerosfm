@@ -80,7 +80,7 @@ class Learned:
 
 
 class BinaryFeatures:
-    """ORB or AKAZE keypoints with binary descriptors, matched by Hamming distance
+    """ORB, AKAZE or KAZE keypoints, matched by Hamming distance (L2 for KAZE)
     (ratio test 0.8 and mutual check). Coordinates are returned in full image pixels
     with COLMAP's half pixel convention."""
 
@@ -89,10 +89,13 @@ class BinaryFeatures:
             self.detector = cv2.ORB_create(nfeatures=max_keypoints)
         elif kind == "akaze":
             self.detector = cv2.xfeatures2d_AKAZE.create(threshold=0.0002)
+        elif kind == "kaze":
+            self.detector = cv2.xfeatures2d_KAZE.create(threshold=0.0003)
         else:
             raise ValueError(kind)
         self.max_keypoints, self.size, self.ratio = max_keypoints, max_image_size, ratio
-        self.matcher = cv2.BFMatcher(cv2.NORM_HAMMING)
+        # KAZE descriptors are floating point (64 values), the others are bits.
+        self.matcher = cv2.BFMatcher(cv2.NORM_L2 if kind == "kaze" else cv2.NORM_HAMMING)
 
     def extract(self, path):
         gray = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
@@ -210,7 +213,7 @@ def build_database(work_dir, image_dir, names, pairs, detectors=("sift",),
         add({n: feats[n]["keypoints"][0].numpy().astype(np.float32) + _PIXEL_OFFSET
              for n in names}, found)
 
-    for kind in [d for d in detectors if d in ("orb", "akaze")]:
+    for kind in [d for d in detectors if d in ("orb", "akaze", "kaze")]:
         import pickle
 
         start = time.time()

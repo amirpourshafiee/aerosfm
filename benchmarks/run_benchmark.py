@@ -122,6 +122,7 @@ ABLATIONS = {
     "aliked_only": {"detectors": ("aliked",)},
     "orb_only": {"detectors": ("orb",)},
     "akaze_only": {"detectors": ("akaze",)},
+    "kaze_only": {"detectors": ("kaze",)},
     "superpoint_only": {"detectors": ("superpoint",)},
     "superpoint_plus_sift": {"detectors": ("sift", "superpoint")},
     "global_mapper": {"mapper": "global"},

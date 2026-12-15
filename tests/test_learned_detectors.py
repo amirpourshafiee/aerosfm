@@ -27,7 +27,7 @@ def test_binary_features_match_a_shifted_copy_with_the_right_offset(tmp_path):
     shifted = np.roll(base, (0, 20), axis=(0, 1))
     cv2.imwrite(str(tmp_path / "a.png"), base)
     cv2.imwrite(str(tmp_path / "b.png"), shifted)
-    for kind in ("orb", "akaze"):
+    for kind in ("orb", "akaze", "kaze"):
         det = features.BinaryFeatures(kind, max_keypoints=2000)
         a, b = det.extract(tmp_path / "a.png"), det.extract(tmp_path / "b.png")
         m = det.match(a, b)
@@ -43,3 +43,15 @@ def test_orb_and_akaze_ablations_and_unknown_kind():
     assert run_benchmark.ABLATIONS["akaze_only"]["detectors"] == ("akaze",)
     with pytest.raises(ValueError):
         features.BinaryFeatures("nope")
+
+
+def test_kaze_ablation_uses_float_descriptors(tmp_path):
+    import cv2
+    import numpy as np
+
+    assert run_benchmark.ABLATIONS["kaze_only"]["detectors"] == ("kaze",)
+    rng = np.random.default_rng(1)
+    img = cv2.GaussianBlur(rng.integers(0, 255, (300, 400), dtype=np.uint8), (0, 0), 2)
+    cv2.imwrite(str(tmp_path / "a.png"), cv2.normalize(img, None, 0, 255, cv2.NORM_MINMAX))
+    out = features.BinaryFeatures("kaze").extract(tmp_path / "a.png")
+    assert out["descriptors"].dtype == np.float32 and out["descriptors"].shape[1] == 64

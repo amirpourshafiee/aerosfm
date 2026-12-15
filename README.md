@@ -702,7 +702,7 @@ drops by 25 percent. One run each, same session as the default:
   flights, with fewer sparse points (HKisland01 44 thousand against 77
   thousand). Not tested with the dense stage, or on the other six flights.
 
-### ORB and AKAZE instead of SIFT (tested, no gain)
+### ORB, AKAZE and KAZE instead of SIFT (tested, no gain)
 
 Same test as above on AMvalley01: same 795 pairs and mapper, binary descriptors matched
 with Hamming distance, ratio test 0.8 plus mutual check, up to 8192 keypoints (AKAZE
@@ -724,6 +724,11 @@ threshold 0.0002 gives about 7000 to 18000 before the cap). One run each.
   so extraction plus matching was slower in total (396 s against 266 s). A faster matcher
   was not tried. Mapping was shorter for ORB (184 s against 277 s) with fewer points; the
   SIFT row here is an older run at the old BA ratio, so I do not claim that as a gain.
+- **KAZE (floating point descriptors, L2 matching, threshold 0.0003, up to 8192 keypoints)**:
+  80 of 80 registered, AUC@1 48.8, AUC@5 87.9, focal 1440 px, laser 0.403 / 0.419 m, depth
+  ratio 1.0015, 59k points. Between ORB and AKAZE on score, with the same slightly worse
+  laser check. It is the slowest: extraction 166 s (SIFT 184 s), matching 708 s
+  (SIFT 82 s, unoptimised brute force), total 1236 s.
 - **Verdict**: not adopted. ORB is the only one worth a second look, as a speed option, if
   matching were made fast and it held on other flights. Only one flight was tested.
 
