@@ -120,6 +120,8 @@ ABLATIONS = {
     "aerosfm": {},
     "learned_features": {"detectors": ("sift", "aliked")},
     "aliked_only": {"detectors": ("aliked",)},
+    "orb_only": {"detectors": ("orb",)},
+    "akaze_only": {"detectors": ("akaze",)},
     "superpoint_only": {"detectors": ("superpoint",)},
     "superpoint_plus_sift": {"detectors": ("sift", "superpoint")},
     "global_mapper": {"mapper": "global"},

@@ -702,6 +702,31 @@ drops by 25 percent. One run each, same session as the default:
   flights, with fewer sparse points (HKisland01 44 thousand against 77
   thousand). Not tested with the dense stage, or on the other six flights.
 
+### ORB and AKAZE instead of SIFT (tested, no gain)
+
+Same test as above on AMvalley01: same 795 pairs and mapper, binary descriptors matched
+with Hamming distance, ratio test 0.8 plus mutual check, up to 8192 keypoints (AKAZE
+threshold 0.0002 gives about 7000 to 18000 before the cap). One run each.
+
+| Features | Registered | AUC@1 | AUC@5 | Focal px | Laser same / turned m | Depth ratio | Points |
+|---|---|---|---|---|---|---|---|
+| SIFT (default) | 80 of 80 | 50.0 | 88.2 | 1436 | 0.376 / 0.408 | 1.0001 | 84k |
+| ORB | 80 of 80 | 50.7 | 88.3 | 1444 | 0.399 / 0.422 | 1.0002 | 54k |
+| AKAZE | 80 of 80 | 46.2 | 87.4 | 1441 | 0.407 / 0.415 | 1.0027 | 61k |
+
+- **ORB ties SIFT on the reference score, it does not beat it.** Differences of 0.7 AUC@1 and
+  0.1 AUC@5 are inside the run-to-run noise measured earlier. The laser check is slightly
+  worse for both (0.02 to 0.03 m). AKAZE is a little worse on every measure.
+- **Focal length differs by 5 to 8 px from SIFT's**, and I do not know which is closer to
+  the truth.
+- **Time**: ORB extraction took 6 s against 184 s for SIFT, but my Hamming matcher
+  (OpenCV brute force, one thread, mutual check) took 390 s against 82 s for SIFT matching,
+  so extraction plus matching was slower in total (396 s against 266 s). A faster matcher
+  was not tried. Mapping was shorter for ORB (184 s against 277 s) with fewer points; the
+  SIFT row here is an older run at the old BA ratio, so I do not claim that as a gain.
+- **Verdict**: not adopted. ORB is the only one worth a second look, as a speed option, if
+  matching were made fast and it held on other flights. Only one flight was tested.
+
 ### SuperPoint and ALIKED instead of SIFT (tested, does not help)
 
 Question: would learned features (SuperPoint or ALIKED, matched with LightGlue) beat SIFT?

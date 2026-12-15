@@ -79,6 +79,49 @@ class Learned:
         return out["matches"][0].cpu().numpy().astype(np.uint32).reshape(-1, 2)
 
 
+class BinaryFeatures:
+    """ORB or AKAZE keypoints with binary descriptors, matched by Hamming distance
+    (ratio test 0.8 and mutual check). Coordinates are returned in full image pixels
+    with COLMAP's half pixel convention."""
+
+    def __init__(self, kind, max_keypoints=8192, max_image_size=1600, ratio=0.8):
+        if kind == "orb":
+            self.detector = cv2.ORB_create(nfeatures=max_keypoints)
+        elif kind == "akaze":
+            self.detector = cv2.xfeatures2d_AKAZE.create(threshold=0.0002)
+        else:
+            raise ValueError(kind)
+        self.max_keypoints, self.size, self.ratio = max_keypoints, max_image_size, ratio
+        self.matcher = cv2.BFMatcher(cv2.NORM_HAMMING)
+
+    def extract(self, path):
+        gray = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+        scale = min(1.0, self.size / max(gray.shape))
+        if scale < 1.0:
+            gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        kps, desc = self.detector.detectAndCompute(gray, None)
+        if desc is None or len(kps) == 0:
+            return {"keypoints": np.zeros((0, 2), np.float32),
+                    "descriptors": np.zeros((0, 32), np.uint8)}
+        order = np.argsort([-k.response for k in kps])[:self.max_keypoints]
+        xy = np.array([kps[i].pt for i in order], np.float32) / scale + _PIXEL_OFFSET
+        return {"keypoints": xy, "descriptors": desc[order]}
+
+    def match(self, a, b):
+        da, db = a["descriptors"], b["descriptors"]
+        if len(da) < 2 or len(db) < 2:
+            return np.zeros((0, 2), np.uint32)
+        fwd = self.matcher.knnMatch(da, db, k=2)
+        back = self.matcher.match(db, da)
+        out = []
+        for pair in fwd:
+            if len(pair) < 2 or pair[0].distance >= self.ratio * pair[1].distance:
+                continue
+            if back[pair[0].trainIdx].trainIdx == pair[0].queryIdx:
+                out.append((pair[0].queryIdx, pair[0].trainIdx))
+        return np.array(out, np.uint32).reshape(-1, 2)
+
+
 def build_database(work_dir, image_dir, names, pairs, detectors=("sift",),
                    camera_model="RADIAL", max_image_size=1600, cache=None,
                    timings=None, max_features=8192, first_octave=-1):
@@ -166,6 +209,28 @@ def build_database(work_dir, image_dir, names, pairs, detectors=("sift",),
         timings[f"{kind}_lightglue_match"] = time.time() - start
         add({n: feats[n]["keypoints"][0].numpy().astype(np.float32) + _PIXEL_OFFSET
              for n in names}, found)
+
+    for kind in [d for d in detectors if d in ("orb", "akaze")]:
+        import pickle
+
+        start = time.time()
+        binary = BinaryFeatures(kind, max_image_size=max_image_size)
+        feats = {}
+        for n in names:
+            f = cache / f"{kind}_{max_image_size}_{n}.pkl"
+            if not f.exists():
+                f.write_bytes(pickle.dumps(binary.extract(pathlib.Path(image_dir) / n)))
+            feats[n] = pickle.loads(f.read_bytes())
+        timings[f"{kind}_extract"] = time.time() - start
+        start = time.time()
+        found = {}
+        for i, j in sorted(pairs):
+            f = cache / f"{kind}_match_{max_image_size}_{names[i]}__{names[j]}.npy"
+            if not f.exists():
+                np.save(f, binary.match(feats[names[i]], feats[names[j]]))
+            found[(i, j)] = np.load(f)
+        timings[f"{kind}_match"] = time.time() - start
+        add({n: feats[n]["keypoints"] for n in names}, found)
 
     out = work_dir / "database.db"
     shutil.copy(base, out)
