@@ -53,14 +53,19 @@ def match_sift(db_path, pairs_path):
 class Learned:
     """ALIKED keypoints and LightGlue matching on the CPU or a GPU."""
 
-    def __init__(self, max_keypoints=2048, max_image_size=1600, device="cpu"):
+    def __init__(self, max_keypoints=2048, max_image_size=1600, device="cpu", kind="aliked"):
         import torch
-        from lightglue import ALIKED, LightGlue
+        import lightglue
 
         self.torch, self.device, self.size = torch, device, max_image_size
-        self.extractor = ALIKED(max_num_keypoints=max_keypoints,
-                                detection_threshold=0.01).eval().to(device)
-        self.matcher = LightGlue(features="aliked").eval().to(device)
+        if kind == "superpoint":
+            self.extractor = lightglue.SuperPoint(max_num_keypoints=max_keypoints,
+                                                  detection_threshold=0.0005)
+        else:
+            self.extractor = lightglue.ALIKED(max_num_keypoints=max_keypoints,
+                                              detection_threshold=0.01)
+        self.extractor = self.extractor.eval().to(device)
+        self.matcher = lightglue.LightGlue(features=kind).eval().to(device)
 
     def extract(self, path):
         from lightglue.utils import load_image
@@ -139,26 +144,26 @@ def build_database(work_dir, image_dir, names, pairs, detectors=("sift",),
                         db.read_matches(ids[names[i]], ids[names[j]]), np.uint32).reshape(-1, 2)
         add(kp, found)
 
-    if "aliked" in detectors:
+    for kind in [d for d in detectors if d in ("aliked", "superpoint")]:
         import torch
 
         start = time.time()
-        learned = Learned(max_image_size=max_image_size)
+        learned = Learned(max_image_size=max_image_size, kind=kind)
         feats = {}
         for n in names:
-            f = cache / f"aliked_{max_image_size}_{n}.pt"
+            f = cache / f"{kind}_{max_image_size}_{n}.pt"
             if not f.exists():
                 torch.save(learned.extract(pathlib.Path(image_dir) / n), f)
             feats[n] = torch.load(f, weights_only=True)
-        timings["aliked_extract"] = time.time() - start
+        timings[f"{kind}_extract"] = time.time() - start
         start = time.time()
         found = {}
         for i, j in sorted(pairs):
-            f = cache / f"lg_{max_image_size}_{names[i]}__{names[j]}.npy"
+            f = cache / (f"lg_{max_image_size}_{names[i]}__{names[j]}.npy" if kind == "aliked" else f"lg_{kind}_{max_image_size}_{names[i]}__{names[j]}.npy")
             if not f.exists():
                 np.save(f, learned.match(feats[names[i]], feats[names[j]]))
             found[(i, j)] = np.load(f)
-        timings["lightglue_match"] = time.time() - start
+        timings[f"{kind}_lightglue_match"] = time.time() - start
         add({n: feats[n]["keypoints"][0].numpy().astype(np.float32) + _PIXEL_OFFSET
              for n in names}, found)
 

@@ -702,6 +702,26 @@ drops by 25 percent. One run each, same session as the default:
   flights, with fewer sparse points (HKisland01 44 thousand against 77
   thousand). Not tested with the dense stage, or on the other six flights.
 
+### SuperPoint and ALIKED instead of SIFT (tested, does not help)
+
+Question: would learned features (SuperPoint or ALIKED, matched with LightGlue) beat SIFT?
+Test: AMvalley01, same pairs (795), same mapper, learned features only, 2048 keypoints per
+image (SIFT uses up to 8192), CPU only. One run each.
+
+| Features | Registered | AUC@1 | AUC@5 | Points | Seconds |
+|---|---|---|---|---|---|
+| SIFT (default) | 80 of 80 | 50.0 | 88.2 | 83.7k | 463 to 744 |
+| SuperPoint + LightGlue | 54 of 80 | 14.2 | 35.9 | 13.0k | 1422 |
+| ALIKED + LightGlue | 54 of 80 | 11.3 | 34.7 | 14.5k | 1323 |
+
+- **Result: much worse and about two to three times slower on this CPU.** Both learned
+  detectors lost the same 26 images.
+- **Confound**: the learned runs were capped at 2048 keypoints. I did not test 8192 for them,
+  and I do not know whether that is why 26 images failed to register. A merged run with SIFT
+  was tried earlier for ALIKED and also hurt (86.9, see DESIGN.md).
+- SuperPoint's weights carry a non-commercial license, so even a win would limit use.
+- Options `aliked_only`, `superpoint_only`, `superpoint_plus_sift` exist in the benchmark.
+
 ### Fewer global bundle adjustments in mapping (default)
 
 Mapping is 30 percent of sparse time. COLMAP's incremental mapper reruns a full

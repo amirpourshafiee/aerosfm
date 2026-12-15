@@ -31,6 +31,7 @@ default scores 93.3).
 | GPS position priors in bundle adjustment | Survey photogrammetry | Kept, but no measurable effect here (93.5 without) |
 | Parallax and sharpness keyframes | Visual SLAM | Kept for video input; not part of the still photo benchmark |
 | ALIKED + LightGlue merged with SIFT | Image Matching Challenge practice | **Hurt:** 86.9. Now optional |
+| SuperPoint or ALIKED with LightGlue, replacing SIFT | Learned features | **Much worse on AMvalley01:** 54 of 80 images registered, AUC@5 35.9 and 34.7 against 88.2, CPU time 2 to 3 times higher. Capped at 2048 keypoints, not retested at 8192 |
 | Global mapping | GLOMAP (in COLMAP 4) | Slightly worse: 92.4. Now optional |
 | Rebuild points and adjust until settled | LoopMap (idea only) | No gain for the default mapper. About 1 point for the global mapper (92.4 to 93.4) |
 | Subpixel patch alignment | Pixel-Perfect SfM (idea only) | Lower reprojection error, no pose gain: 93.0. Now optional |

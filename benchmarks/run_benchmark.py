@@ -119,6 +119,9 @@ def run_baseline(method, out, image_dir, names, gt, gps, truth_enu):
 ABLATIONS = {
     "aerosfm": {},
     "learned_features": {"detectors": ("sift", "aliked")},
+    "aliked_only": {"detectors": ("aliked",)},
+    "superpoint_only": {"detectors": ("superpoint",)},
+    "superpoint_plus_sift": {"detectors": ("sift", "superpoint")},
     "global_mapper": {"mapper": "global"},
     "global_retriangulate": {"mapper": "global", "retriangulate": True},
     "subpixel": {"subpixel": True},
