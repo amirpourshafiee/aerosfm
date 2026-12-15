@@ -702,6 +702,45 @@ drops by 25 percent. One run each, same session as the default:
   flights, with fewer sparse points (HKisland01 44 thousand against 77
   thousand). Not tested with the dense stage, or on the other six flights.
 
+### Fewer global bundle adjustments in mapping (default)
+
+Mapping is 30 percent of sparse time. COLMAP's incremental mapper reruns a full
+bundle adjustment (BA) each time the model grows by 10 percent (ratio 1.1). `--ba-ratio R`
+sets that factor; the default is now 1.5 (COLMAP: 1.1).
+
+Rule written before the test: it becomes the default only if on every tested flight
+AUC@5 stays within 0.5, AUC@1 within 2, focal length within 5 px, and the mapping stage
+is at least 25 percent faster on AMvalley01.
+
+Mapping alone on AMvalley01 (stored database): 327 s at 1.1, 224 s at 1.5, 209 s at 2.0.
+Fewer BA iterations gave no gain (374 s).
+
+Full pipeline, reference scores (one run each; first three flights also tested at 2.0):
+
+| Flight | AUC@1 1.1 / 1.5 | AUC@5 1.1 / 1.5 | Mapping seconds 1.1 / 1.5 / 2.0 |
+|---|---|---|---|
+| AMvalley01 | 50.0 / 50.0 | 88.15 / 88.16 | 307 / 223 / 210 |
+| HKisland01 | 56.4 / 56.4 | 91.23 / 91.24 | 190 / 146 / 127 |
+| AMtown02 | 67.3 / 66.5 | 93.46 / 93.30 | 74 / 43 / 38 |
+| AMtown01 | 66.5 / 67.5 | 93.30 / 93.49 | not timed per stage |
+| AMtown03 | 60.4 / 61.5 | 92.09 / 92.30 | not timed per stage |
+| HKisland02 | 54.9 / 54.8 | 90.51 / 90.51 | not timed per stage |
+| HKisland03 | 36.6 / 36.6 | 83.50 / 83.49 | not timed per stage |
+| AMvalley02 | 48.5 / 48.6 | 84.34 / 84.37 | not timed per stage |
+| AMvalley03 | 74.4 / 74.4 | 94.87 / 94.87 | not timed per stage |
+
+- **Rule passed**: largest AUC@5 change is -0.16, largest AUC@1 change -0.8 (AMtown02),
+  focal within 0.4 px on the three flights where it was compared. Mapping stage 27 percent
+  lower on AMvalley01 at 1.5 (32 percent at 2.0).
+- **Why 1.5 and not 2.0**: 2.0 saves a little more but I only tested it on three flights
+  from one camera type. 1.5 is the smaller departure from COLMAP.
+- **Caveats**: one run each; the earlier numbers for 1.1 on six flights come from older runs,
+  so small differences (under 0.3 AUC@5, up to about 1 AUC@1) are inside the GPS-draw noise
+  measured earlier. Total pipeline seconds from older runs are not comparable (extraction
+  was cached in the new runs), so I do not quote an overall speedup. Savings are mapping
+  stage only, about 25 to 40 percent of that stage.
+
+
 ### Run to run noise
 
 How much of a difference between two runs is noise? The only random input to
@@ -811,6 +850,7 @@ aerosfm photos/ --out result/ --dense
 | `--camera-id NAME` | Camera name for `--calib-store` when photos have no EXIF make and model |
 | (benchmark) `--gps-seed N` | Draw of the simulated consumer GPS error in `run_benchmark.py` |
 | `--dense-iterations N` | Full size PatchMatch iterations (default 4, or 2 with `--coarse-levels`; plain 2 halves dense time, up to 2.4 points less coverage) |
+| `--ba-ratio R` | Mapping reruns full bundle adjustment each time the model grows by R (default 1.5, COLMAP 1.1): mapping stage 27 percent faster on AMvalley01, scores unchanged on nine flights |
 | `--fast-sift` | Skip SIFT's doubled first image: 1.2 to 2.4 times faster overall, reference AUC@5 +0.8 to -0.7 on three flights; laser check unchanged |
 | `--coarse-levels N` | Match on images shrunk by 2, 4, 8 first (default 0 = off; 1 is 6 to 16 percent faster; ignored with `--depth-prior`) |
 | `--prior-tiles N` | With `--depth-prior`, fit the prior's scale per tile on an N by N grid |

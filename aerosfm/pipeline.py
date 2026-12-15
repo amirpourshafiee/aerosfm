@@ -21,6 +21,7 @@ class Config:
     max_image_size: int = 1600
     sift_first_octave: int = -1          # 0 skips the doubled image: about 3 times faster extraction
     max_features: int = 8192             # per image, SIFT
+    ba_global_ratio: float = 1.5         # incremental mapper: full adjustment each time the model grows this much (COLMAP: 1.1)
     sequential_window: int = 4
     spatial_neighbors: int = 8
     mapper: str = "incremental"          # or "global" (faster, less accurate)
@@ -83,8 +84,8 @@ def _map(db, image_dir, work, cfg, log, refine_focal=True):
     lines, orbits); otherwise it trades off against camera tilt."""
     if cfg.camera_params is not None:          # calibrated: solve poses and points only
         return mapping.run_incremental(db, image_dir, work / "incremental", seed=cfg.seed,
-                                       refine_focal_length=False,
-                                       refine_extra_params=False), False
+                                       refine_focal_length=False, refine_extra_params=False,
+                                       global_ba_ratio=cfg.ba_global_ratio), False
     if cfg.mapper == "global":
         rec = mapping.run_global(db, image_dir, work / "global", cfg.seed, refine_focal)
         if rec is None:
@@ -96,7 +97,8 @@ def _map(db, image_dir, work, cfg, log, refine_focal=True):
     name = "incremental" if refine_focal else "incremental_focal"
     rec = mapping.run_incremental(db, image_dir, work / name, seed=cfg.seed,
                                   refine_principal_point=cfg.self_calibrate,
-                                  refine_focal_length=refine_focal)
+                                  refine_focal_length=refine_focal,
+                                  global_ba_ratio=cfg.ba_global_ratio)
     if rec is None or not cfg.self_calibrate:
         return rec, False
     spread = mapping.heading_spread(rec)
@@ -105,7 +107,8 @@ def _map(db, image_dir, work, cfg, log, refine_focal=True):
     log(f"[mapping] optical centre not observable (heading spread {spread:.2f}), "
         "mapping again with it fixed")
     return mapping.run_incremental(db, image_dir, work / f"{name}_fixed", seed=cfg.seed,
-                                   refine_focal_length=refine_focal), False
+                                   refine_focal_length=refine_focal,
+                                   global_ba_ratio=cfg.ba_global_ratio), False
 
 
 def _refine(rec, db, image_dir, work, anchor, free_centre, refine_focal, cfg, log):

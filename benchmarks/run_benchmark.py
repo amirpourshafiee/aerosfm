@@ -129,6 +129,8 @@ ABLATIONS = {
     "size_1200": {"max_image_size": 1200},
     "size_1200_octave0": {"max_image_size": 1200, "sift_first_octave": 0},
     "features_4096": {"max_features": 4096},
+    "ba_ratio_1_5": {"ba_global_ratio": 1.5},
+    "ba_ratio_2_0": {"ba_global_ratio": 2.0},
 }
 
 

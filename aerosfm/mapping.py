@@ -27,7 +27,7 @@ def run_global(db_path, image_dir, out_dir, seed=0, refine_focal_length=True):
 
 def run_incremental(db_path, image_dir, out_dir, use_priors=False, seed=0,
                     refine_principal_point=False, refine_focal_length=True,
-                    refine_extra_params=True):
+                    refine_extra_params=True, global_ba_ratio=1.1):  # 1.1 is COLMAP's own default
     out = pathlib.Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     opts = pycolmap.IncrementalPipelineOptions()
@@ -37,6 +37,10 @@ def run_incremental(db_path, image_dir, out_dir, use_priors=False, seed=0,
     opts.ba_refine_principal_point = refine_principal_point
     opts.ba_refine_focal_length = refine_focal_length
     opts.ba_refine_extra_params = refine_extra_params
+    # A full bundle adjustment runs each time the model grows by this factor
+    # (images or points). aerosfm's pipeline passes 1.5, see Config.
+    opts.ba_global_frames_ratio = global_ba_ratio
+    opts.ba_global_points_ratio = global_ba_ratio
     return _largest(pycolmap.incremental_mapping(db_path, image_dir, out, opts))
 
 

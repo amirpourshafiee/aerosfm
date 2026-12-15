@@ -68,6 +68,10 @@ def build_parser():
     ap.add_argument("--gps-sigma", type=float, nargs=2, default=(2.0, 4.0),
                     metavar=("HORIZ", "VERT"), help="GPS accuracy in meters (RTK: 0.03 0.05)")
     ap.add_argument("--max-image-size", type=int, default=1600)
+    ap.add_argument("--ba-ratio", type=float, default=1.5, metavar="R",
+                    help="mapping runs a full bundle adjustment each time the model grows by "
+                    "this factor (default 1.5; COLMAP uses 1.1, 1.5 saves 22 to 42 percent of "
+                    "mapping time with no change in scores on three flights)")
     ap.add_argument("--fast-sift", action="store_true",
                     help="skip SIFT's doubled first image: feature extraction about 3.5 times "
                     "faster, 1.2 to 2.4 times faster overall; reference pose scores change "
@@ -126,7 +130,8 @@ def main(argv=None):
         print("[warn] no GPS: the model will have arbitrary scale and orientation")
     cfg = pipeline.Config(max_image_size=args.max_image_size, gps_sigma=tuple(args.gps_sigma),
                           mapper=args.mapper, subpixel=args.subpixel,
-                          sift_first_octave=0 if args.fast_sift else -1)
+                          sift_first_octave=0 if args.fast_sift else -1,
+                          ba_global_ratio=args.ba_ratio)
     if args.hfov:
         cfg.focal_px = focal_from_hfov(image_dir / names[0], args.hfov)
     if args.camera:
