@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>aerosfm viewer</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="loading"><div class="spinner"></div><div id="loading-text">Loading scene</div></div>
+
+<header id="topbar" class="glass">
+  <button id="toggle-left" class="icon-btn" title="Show or hide the side panel" aria-label="Toggle panel">
+    <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
+  <div class="brand"><span class="logo">&#9651;</span> aerosfm</div>
+  <div id="scene-title" class="scene-title"></div>
+  <div id="chips" class="chips"></div>
+</header>
+
+<aside id="left" class="panel glass">
+  <section>
+    <h3>Layers</h3>
+    <label class="row"><span class="grow"><b>Dense cloud</b><small id="dense-sub">stereo points</small></span>
+      <span class="switch"><input type="checkbox" id="l-dense" checked><i></i></span></label>
+    <label class="row"><span class="grow"><b>Sparse SIFT points</b><small>3D points triangulated from SIFT matches</small></span>
+      <span class="switch"><input type="checkbox" id="l-sparse" checked><i></i></span></label>
+    <label class="row"><span class="grow"><b>Cameras</b><small id="cam-sub"></small></span>
+      <span class="switch"><input type="checkbox" id="l-cams" checked><i></i></span></label>
+    <label class="row"><span class="grow"><b>Flight path</b></span>
+      <span class="switch"><input type="checkbox" id="l-path" checked><i></i></span></label>
+    <label class="row"><span class="grow"><b>Ground grid</b></span>
+      <span class="switch"><input type="checkbox" id="l-grid" checked><i></i></span></label>
+  </section>
+
+  <section>
+    <h3>Appearance</h3>
+    <div class="field"><span>Colour sparse points by</span>
+      <select id="c-sparse">
+        <option value="rgb">Photo colour</option>
+        <option value="height">Height</option>
+        <option value="error">Reprojection error</option>
+        <option value="track">Number of images seeing it</option>
+      </select></div>
+    <div class="field"><span>Colour dense cloud by</span>
+      <select id="c-dense"><option value="rgb">Photo colour</option><option value="height">Height</option></select></div>
+    <div class="field"><span>Sparse point size</span><input type="range" id="s-sparse" min="1" max="10" step="0.5" value="3"></div>
+    <div class="field"><span>Dense point size</span><input type="range" id="s-dense" min="1" max="6" step="0.5" value="1.5"></div>
+    <div class="field"><span>Camera size</span><input type="range" id="s-cam" min="0.2" max="4" step="0.1" value="1"></div>
+    <div class="legend" id="legend" hidden><div class="bar" id="legend-bar"></div><div class="ticks"><span id="lg-min"></span><span id="lg-mid"></span><span id="lg-max"></span></div></div>
+  </section>
+
+  <section>
+    <h3>View</h3>
+    <div class="btns">
+      <button id="v-fit" title="F">Fit</button><button id="v-top" title="T">Top</button><button id="v-side" title="Y">Side</button>
+    </div>
+    <div class="btns">
+      <button id="v-measure" title="M">Measure</button><button id="v-shot">Screenshot</button><button id="v-theme">Light / dark</button>
+    </div>
+  </section>
+
+  <section class="grow-section">
+    <h3>Images <small id="img-count"></small></h3>
+    <div id="cam-list" class="list"></div>
+  </section>
+</aside>
+
+<aside id="right" class="panel glass" hidden>
+  <div class="right-head">
+    <div><b id="r-name"></b><small id="r-sub"></small></div>
+    <button id="r-close" class="icon-btn" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="imgwrap"><canvas id="img-canvas"></canvas></div>
+  <label class="row"><span class="grow"><b>SIFT keypoints</b><small id="kp-sub"></small></span>
+    <span class="switch"><input type="checkbox" id="k-show" checked><i></i></span></label>
+  <label class="row"><span class="grow"><b>Also unmatched keypoints</b><small>no 3D point (random subset)</small></span>
+    <span class="switch"><input type="checkbox" id="k-un"><i></i></span></label>
+  <label class="row"><span class="grow"><b>Highlight its 3D points</b><small>the points this image sees</small></span>
+    <span class="switch"><input type="checkbox" id="k-seen" checked><i></i></span></label>
+  <div class="key"><span class="dot g"></span>with 3D point <span class="dot a"></span>no 3D point</div>
+  <div id="kp-info" class="info">Click a green keypoint to find its 3D point.</div>
+  <div class="btns"><button id="r-prev">Previous</button><button id="r-next">Next</button><button id="r-look">Look through</button></div>
+</aside>
+
+<div id="measure-label" hidden></div>
+<div id="hint" class="glass">Drag to orbit &middot; right drag to pan &middot; scroll to zoom &middot; click a camera to open its image &middot; <b>?</b> shortcuts</div>
+<div id="help" class="glass" hidden>
+  <h3>Shortcuts</h3>
+  <table>
+    <tr><td>F</td><td>Fit the scene</td></tr><tr><td>T / Y</td><td>Top / side view</td></tr>
+    <tr><td>D / S / C</td><td>Toggle dense / sparse / cameras</td></tr><tr><td>G / P</td><td>Toggle grid / flight path</td></tr>
+    <tr><td>M</td><td>Measure: click two points</td></tr><tr><td>K</td><td>Toggle SIFT keypoints on the image</td></tr>
+    <tr><td>&larr; &rarr;</td><td>Previous / next image</td></tr><tr><td>Esc</td><td>Close image, clear measurement</td></tr>
+  </table>
+</div>
+
+<script type="application/json" id="meta"><!--META--></script>
+<script type="text/plain" id="blob"><!--BLOB--></script>
+<script>/*SCRIPT*/</script>
+</body>
+</html>

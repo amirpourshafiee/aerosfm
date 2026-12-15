@@ -95,6 +95,8 @@ def build_parser():
     ap.add_argument("--subpixel", action="store_true", help="align keypoint patches")
     ap.add_argument("--undistort", action="store_true",
                     help="export pinhole images and poses (input for 3D Gaussian Splatting)")
+    ap.add_argument("--no-viewer", action="store_true",
+                    help="do not write viewer.html (the interactive 3D viewer)")
     ap.add_argument("--dense", action="store_true", help="dense cloud, DSM and orthophoto")
     ap.add_argument("--dense-size", type=int, default=800)
     ap.add_argument("--dense-iterations", type=int, default=None, choices=range(1, 9),
@@ -114,6 +116,22 @@ def build_parser():
     ap.add_argument("--prior-normals", action="store_true",
                     help="with --depth-prior: also seed surface normals from the prior")
     return ap
+
+
+def write_viewer_file(out, image_dir):
+    """Writes out/viewer.html. A failure here must never fail a finished reconstruction."""
+    import json
+
+    try:
+        from .viewer import write_viewer
+
+        (out / "inputs.json").write_text(json.dumps({"image_dir": str(pathlib.Path(image_dir).resolve())}))
+        dense = out / "map" / "dense.ply"
+        write_viewer(out / "viewer.html", out / "sfm" / "sparse", images_dir=image_dir,
+                     dense_ply=dense if dense.exists() else None, title=out.resolve().name)
+        print(f"[viewer] {out / 'viewer.html'} (open it in a browser, or run: aerosfm-view {out})")
+    except Exception as exc:                              # noqa: BLE001
+        print(f"[warn] could not write the 3D viewer: {exc}")
 
 
 def main(argv=None):
@@ -181,6 +199,8 @@ def main(argv=None):
             return 1
         meta = products.write_products(args.out / "map", points, colors, origin=origin)
         print(f"[products] {meta['points']} points, {meta['cell_m']:.2f} m cells")
+    if not args.no_viewer:
+        write_viewer_file(args.out, image_dir)
     return 0
 
 

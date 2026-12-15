@@ -20,13 +20,15 @@ test = ["pytest"]
 
 [project.scripts]
 aerosfm = "aerosfm.cli:main"
+aerosfm-view = "aerosfm.viewer.__main__:main"
 
 [tool.setuptools]
-packages = ["aerosfm", "aerosfm.dense"]
+packages = ["aerosfm", "aerosfm.dense", "aerosfm.viewer"]
 
 [tool.setuptools.package-data]
 "aerosfm" = ["*.c"]
 "aerosfm.dense" = ["*.c"]
+"aerosfm.viewer" = ["template.html", "viewer.js", "viewer.css"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

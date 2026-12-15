@@ -752,6 +752,36 @@ image (SIFT uses up to 8192), CPU only. One run each.
 - SuperPoint's weights carry a non-commercial license, so even a win would limit use.
 - Options `aliked_only`, `superpoint_only`, `superpoint_plus_sift` exist in the benchmark.
 
+### 3D viewer
+
+Every run writes `viewer.html` next to the results (skip it with `--no-viewer`). It is one
+file: double click it, or run `aerosfm-view result/`. It needs no server and no internet.
+
+```
+aerosfm-view result/                     # open a folder written by aerosfm
+aerosfm-view result/ --images photos/    # embed the photos (needed if the run has no inputs.json)
+aerosfm-view model/sparse --dense dense.ply -o scene.html --no-open
+```
+
+What you can do in it:
+
+- **Layers**: dense cloud, **sparse SIFT points** (the 3D points triangulated from SIFT
+  matches, with an option to colour them by height, reprojection error, or number of
+  images that see each one), cameras, flight path, ground grid.
+- **Images**: click a camera or pick it from the list to fly to its viewpoint. The photo
+  appears with its **SIFT keypoints** drawn on it (green: has a 3D point, amber: none),
+  and the 3D points that image sees light up. Click a green keypoint to find its 3D point.
+- **Measure**: press M and click two points (distance, horizontal and vertical parts).
+- Fit, top and side views, light or dark theme, screenshot, keyboard shortcuts (press ?).
+
+Limits: the dense cloud is thinned to 800 thousand points by default (`--max-dense`), and
+only 2500 unmatched keypoints per image are embedded (`--max-unmatched`), to keep the file
+small; a typical 80 photo flight gives 15 to 35 MB. Distances are in the model's units
+(metres when the photos have GPS). The viewer was checked in headless Chrome with software
+rendering; I have not tried it on Safari, Firefox or a phone. The viewer source is in
+`aerosfm/viewer/src`, rebuilt with `aerosfm/viewer/build.sh` (needs node); the built file
+is committed so a normal install does not need node.
+
 ### Fewer global bundle adjustments in mapping (default)
 
 Mapping is 30 percent of sparse time. COLMAP's incremental mapper reruns a full
@@ -901,6 +931,7 @@ aerosfm photos/ --out result/ --dense
 | (benchmark) `--gps-seed N` | Draw of the simulated consumer GPS error in `run_benchmark.py` |
 | `--dense-iterations N` | Full size PatchMatch iterations (default 4, or 2 with `--coarse-levels`; plain 2 halves dense time, up to 2.4 points less coverage) |
 | `--ba-ratio R` | Mapping reruns full bundle adjustment each time the model grows by R (default 1.5, COLMAP 1.1): mapping stage 27 percent faster on AMvalley01, scores unchanged on nine flights |
+| `--no-viewer` | Do not write `viewer.html`, the interactive 3D viewer |
 | `--fast-sift` | Skip SIFT's doubled first image: 1.2 to 2.4 times faster overall, reference AUC@5 +0.8 to -0.7 on three flights; laser check unchanged |
 | `--coarse-levels N` | Match on images shrunk by 2, 4, 8 first (default 0 = off; 1 is 6 to 16 percent faster; ignored with `--depth-prior`) |
 | `--prior-tiles N` | With `--depth-prior`, fit the prior's scale per tile on an N by N grid |

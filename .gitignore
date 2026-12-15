@@ -5,3 +5,4 @@ __pycache__/
 data/
 out/
 .pytest_cache/
+aerosfm/viewer/node_modules/
