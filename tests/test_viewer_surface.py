@@ -168,3 +168,26 @@ def test_shape_prior_can_be_switched_off_and_ignores_low_things():
     assert "shapes" not in build_heightfield(pts, cols, shapes=False)["stats"]
     pts[:, 2] *= 0.1                                   # nothing taller than 0.8 m: no objects
     assert build_heightfield(pts, cols)["stats"]["shapes"]["objects"] == 0
+
+
+def test_orthophoto_matches_a_known_ground(reconstruction, scene, tmp_path):
+    """Build the orthophoto of the synthetic survey on the surface of its own sparse points."""
+    import pycolmap
+
+    from aerosfm.viewer.orthophoto import build_orthophoto
+
+    _, _, work = reconstruction
+    rec = pycolmap.Reconstruction(str(work / "sparse"))
+    P = np.array([rec.points3D[i].xyz for i in rec.points3D])
+    centre = np.median(P, 0)
+    rng = np.random.default_rng(0)
+    lo, hi = np.percentile(P, 2, 0) - centre, np.percentile(P, 98, 0) - centre
+    xs, ys = rng.uniform(lo[0], hi[0], 120_000), rng.uniform(lo[1], hi[1], 120_000)
+    # ground plane at the median height of the points; good enough to project the photos on
+    pts = np.c_[xs, ys, np.zeros(len(xs))]
+    f = build_orthophoto(rec, build_heightfield(pts, np.full((len(xs), 3), 128, np.uint8), shapes=False),
+                         centre, scene["dir"], max_side=400)
+    assert f is not None
+    img, geo = f
+    assert geo["photos"] >= 6 and geo["covered"] > 0.3
+    assert img.shape == (geo["height"], geo["width"], 3) and img.max() > 20

@@ -34,7 +34,7 @@ default scores 93.3).
 | SuperPoint or ALIKED with LightGlue, replacing SIFT | Learned features | **Much worse on AMvalley01:** 54 of 80 images registered, AUC@5 35.9 and 34.7 against 88.2, CPU time 2 to 3 times higher. Capped at 2048 keypoints, not retested at 8192 |
 | ORB or AKAZE replacing SIFT | Classic binary features | **No gain on AMvalley01 (one flight):** ORB AUC@5 88.3 against 88.2, AKAZE 87.4; laser check 0.02 to 0.03 m worse. ORB extraction 30 times faster, but my unoptimised Hamming matcher cancelled it. Not adopted |
 | KAZE replacing SIFT | Classic float features | **No gain on AMvalley01 (one flight):** AUC@5 87.9, AUC@1 48.8, laser check 0.03 m worse, 1236 s in total. Not adopted |
-| Single file 3D viewer (three.js) | COLMAP GUI, Potree | Built. Self contained HTML, no server; SIFT point layer, per image keypoint view, and a height map surface mesh (median per cell, despike, hole fill, edge preserving smoothing). Checked in headless Chrome only |
+| Single file 3D viewer (three.js) | COLMAP GUI, Potree | Built. Self contained HTML, no server; SIFT point layer, per image keypoint view, and a height map surface mesh, an orthophoto texture projected from the registered photos, and a north up map view (median per cell, despike, hole fill, edge preserving smoothing). Checked in headless Chrome only |
 | Global mapping | GLOMAP (in COLMAP 4) | Slightly worse: 92.4. Now optional |
 | Rebuild points and adjust until settled | LoopMap (idea only) | No gain for the default mapper. About 1 point for the global mapper (92.4 to 93.4) |
 | Subpixel patch alignment | Pixel-Perfect SfM (idea only) | Lower reprojection error, no pose gain: 93.0. Now optional |

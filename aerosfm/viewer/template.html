@@ -40,7 +40,7 @@
   <section>
     <h3>Appearance</h3>
     <div class="field"><span>Colour surface by</span>
-      <select id="c-surface"><option value="rgb">Photo colour</option><option value="height">Height</option><option value="grey">Neutral grey (shows form)</option></select></div>
+      <select id="c-surface"><option value="ortho">Orthophoto (from the photos)</option><option value="rgb">Point colour</option><option value="height">Height</option><option value="grey">Neutral grey (shows form)</option></select></div>
     <div class="field"><span>Colour sparse points by</span>
       <select id="c-sparse">
         <option value="rgb">Photo colour</option>
@@ -59,7 +59,7 @@
   <section>
     <h3>View</h3>
     <div class="btns">
-      <button id="v-fit" title="F">Fit</button><button id="v-top" title="T">Top</button><button id="v-side" title="Y">Side</button>
+      <button id="v-fit" title="F">Fit</button><button id="v-top" title="T">Top</button><button id="v-map" title="N">Map</button><button id="v-side" title="Y">Side</button>
     </div>
     <div class="btns">
       <button id="v-measure" title="M">Measure</button><button id="v-shot">Screenshot</button><button id="v-theme">Light / dark</button>
@@ -94,7 +94,7 @@
 <div id="help" class="glass" hidden>
   <h3>Shortcuts</h3>
   <table>
-    <tr><td>F</td><td>Fit the scene</td></tr><tr><td>T / Y</td><td>Top / side view</td></tr>
+    <tr><td>F</td><td>Fit the scene</td></tr><tr><td>T / Y / N</td><td>Top / side / north up map view</td></tr>
     <tr><td>U / D / S / C</td><td>Toggle surface / dense / sparse / cameras</td></tr><tr><td>G / P</td><td>Toggle grid / flight path</td></tr>
     <tr><td>M</td><td>Measure: click two points</td></tr><tr><td>K</td><td>Toggle SIFT keypoints on the image</td></tr>
     <tr><td>&larr; &rarr;</td><td>Previous / next image</td></tr><tr><td>Esc</td><td>Close image, clear measurement</td></tr>

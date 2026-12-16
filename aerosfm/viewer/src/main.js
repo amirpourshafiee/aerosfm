@@ -139,7 +139,7 @@ const surfaceColours = {};
 function surfaceColour(mode, rgb, zv) {
   if (surfaceColours[mode]) return surfaceColours[mode];
   const n = zv.length, out = new Float32Array(3 * n);
-  if (mode === 'rgb') for (let i = 0; i < 3 * n; i++) out[i] = LIN[rgb[i]];
+  if (mode === 'rgb' || mode === 'ortho') for (let i = 0; i < 3 * n; i++) out[i] = LIN[rgb[i]];
   else if (mode === 'grey') out.fill(LIN[168]);
   else {
     const lo_ = percentile(zv, 0.02), hi_ = percentile(zv, 0.98), span = hi_ - lo_ || 1;
@@ -187,6 +187,21 @@ if (hasSurface) {
   mesh.userData = { rgb, zv };
   mesh.frustumCulled = false;
   scene.add(mesh);
+  if (S.ortho) {
+    const O = S.ortho, uv = new Float32Array(2 * n);
+    for (let k = 0; k < n; k++) { uv[2 * k] = (pos[3 * k] - O.xmin) / (O.width * O.px); uv[2 * k + 1] = (O.ymax - pos[3 * k + 1]) / (O.height * O.px); }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    const img = new Image();
+    img.onload = () => {
+      const tex = new THREE.Texture(img); tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false;
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy(); tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.needsUpdate = true;
+      mesh.userData.orthoMat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
+      mesh.userData.vertexMat = mesh.material;
+      redraw = true; applyColours();
+    };
+    img.src = URL.createObjectURL(new Blob([seg('ortho_jpg', Uint8Array)], { type: 'image/jpeg' }));
+  }
   meshInfo = { vertices: n, triangles: faces.length / 3 };
   scene.add(new THREE.HemisphereLight(0xffffff, 0x556070, 1.35));
   const headlight = new THREE.DirectionalLight(0xffffff, 1.9);
@@ -284,6 +299,11 @@ function stepTween(now) {
 }
 const centre = new THREE.Vector3(mid[0], mid[1], mid[2]);
 function view(kind) {
+  if (kind === 'map') {            // north up, nearly orthographic (narrow field of view), like a web map
+    const fov = 9, d = (extent * 0.62) / Math.tan((fov / 2) * Math.PI / 180);
+    flyTo(centre.clone().add(new THREE.Vector3(0, -0.0002, 1).normalize().multiplyScalar(d)), centre.clone(), fov);
+    return;
+  }
   const d = extent * 1.15;
   const dir = kind === 'top' ? new THREE.Vector3(0.0001, -0.0001, 1) : kind === 'side' ? new THREE.Vector3(0, -1, 0.12) : new THREE.Vector3(0.75, -1.05, 0.8);
   flyTo(centre.clone().add(dir.normalize().multiplyScalar(d)), centre.clone(), 50);
@@ -498,7 +518,8 @@ function applyColours() {
   sparse.geometry.attributes.color.array = colours('sparse', sm); sparse.geometry.attributes.color.needsUpdate = true;
   if (dense) { dense.geometry.attributes.color.array = colours('dense', dm); dense.geometry.attributes.color.needsUpdate = true; }
   const surfMode = $('c-surface').value;
-  if (mesh) {
+  if (mesh && mesh.userData.orthoMat) mesh.material = surfMode === 'ortho' ? mesh.userData.orthoMat : mesh.userData.vertexMat;
+  if (mesh && surfMode !== 'ortho') {
     mesh.geometry.attributes.color.array = surfaceColour(surfMode, mesh.userData.rgb, mesh.userData.zv);
     mesh.geometry.attributes.color.needsUpdate = true;
   }
@@ -520,7 +541,7 @@ $('c-dense').addEventListener('change', applyColours);
 $('s-sparse').addEventListener('input', () => { sparse.material.size = Number($('s-sparse').value); if (seenPoints) seenPoints.material.size = sparse.material.size + 2; redraw = true; });
 $('s-dense').addEventListener('input', () => { if (dense) dense.material.size = Number($('s-dense').value); redraw = true; });
 $('s-cam').addEventListener('input', () => { frustumScale = Number($('s-cam').value); rebuildFrustums(); redraw = true; });
-$('v-fit').onclick = () => view('fit'); $('v-top').onclick = () => view('top'); $('v-side').onclick = () => view('side');
+$('v-fit').onclick = () => view('fit'); $('v-top').onclick = () => view('top'); $('v-map').onclick = () => view('map'); $('v-side').onclick = () => view('side');
 $('v-measure').onclick = () => setMeasure(!measuring);
 function setTheme(t) {
   theme = t; document.documentElement.dataset.theme = t; scene.background = new THREE.Color(THEMES[t].bg); buildGrid(); redraw = true;
@@ -540,7 +561,7 @@ $('k-seen').addEventListener('change', () => { setSeen(); redraw = true; });
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'SELECT' || e.metaKey || e.ctrlKey) return;
   const k = e.key.toLowerCase(), flip = (id) => { $(id).checked = !$(id).checked; $(id).dispatchEvent(new Event('change')); };
-  if (k === 'f') view('fit'); else if (k === 't') view('top'); else if (k === 'y') view('side');
+  if (k === 'f') view('fit'); else if (k === 'n') view('map'); else if (k === 't') view('top'); else if (k === 'y') view('side');
   else if (k === 'u' && mesh) flip('l-surface'); else if (k === 'd' && dense) flip('l-dense'); else if (k === 's') flip('l-sparse'); else if (k === 'c') flip('l-cams');
   else if (k === 'g') flip('l-grid'); else if (k === 'p') flip('l-path'); else if (k === 'm') setMeasure(!measuring);
   else if (k === 'k' && selected >= 0) { flip('k-show'); }
@@ -572,6 +593,7 @@ if (!cams.some((c) => c.thumb)) $('kp-info').textContent = 'No photos were embed
 if (hasDense) { $('l-sparse').checked = false; sparse.visible = false; }
 if (hasSurface) {
   $('l-dense').checked = false; if (dense) dense.visible = false;
+  if (meta.surface.ortho) $('c-surface').value = 'ortho'; else $('c-surface').querySelector('option[value=ortho]').remove();
   $('surface-sub').textContent = `${fmt(meshInfo.triangles)} triangles, ${meta.surface.cell.toFixed(2)} ${unit} cells`;
 } else { $('l-surface').checked = false; $('l-surface').disabled = true; $('c-surface').disabled = true; $('surface-sub').textContent = 'needs a dense cloud'; }
 if (window.innerWidth < 820) $('left').classList.add('collapsed');

@@ -98,7 +98,8 @@ class _Blob:
 
 def build_scene(sparse_dir, images_dir=None, dense_ply=None, max_dense=1_200_000,
                 thumb_size=480, thumb_quality=72, max_unmatched=2500, title=None,
-                units="m", seed=0, surface=True, surface_cells=400_000, shapes=True):
+                units="m", seed=0, surface=True, surface_cells=400_000, shapes=True,
+                ortho=True, ortho_size=3072):
     """Returns (meta dict, blob bytes) describing the scene."""
     import pycolmap
 
@@ -136,6 +137,21 @@ def build_scene(sparse_dir, images_dir=None, dense_ply=None, max_dense=1_200_000
                 blob.add("surface_rgb", field["rgb"])
                 surface_meta = {k: field[k] for k in ("nx", "ny", "x0", "y0", "cell")}
                 surface_meta.update(triangles=triangles(field), stats=field["stats"])
+                if ortho and images_dir:
+                    from .orthophoto import build_orthophoto
+
+                    try:
+                        res = build_orthophoto(rec, field, centre, images_dir, max_side=ortho_size)
+                    except (ValueError, RuntimeError) as exc:
+                        print(f"[warn] no orthophoto: {exc}")
+                        res = None
+                    if res is not None:
+                        import cv2
+
+                        img, geo = res
+                        ok_, jpg = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 86])
+                        blob.add("ortho_jpg", jpg.tobytes())
+                        surface_meta["ortho"] = geo
         keep = np.arange(len(full))
         if len(full) > max_dense:
             keep = np.sort(np.random.default_rng(seed).choice(len(full), max_dense, replace=False))

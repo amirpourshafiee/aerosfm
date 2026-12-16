@@ -21,6 +21,7 @@ test = ["pytest"]
 [project.scripts]
 aerosfm = "aerosfm.cli:main"
 aerosfm-view = "aerosfm.viewer.__main__:main"
+aerosfm-run = "aerosfm.run:main"
 
 [tool.setuptools]
 packages = ["aerosfm", "aerosfm.dense", "aerosfm.viewer"]

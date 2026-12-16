@@ -752,6 +752,20 @@ image (SIFT uses up to 8192), CPU only. One run each.
 - SuperPoint's weights carry a non-commercial license, so even a win would limit use.
 - Options `aliked_only`, `superpoint_only`, `superpoint_plus_sift` exist in the benchmark.
 
+### One command from a folder of photos
+
+```
+aerosfm-run photos/                    # poses, dense surface, orthophoto, then opens the viewer
+aerosfm-run photos/ --quick            # sparse model only (faster SIFT), a few minutes
+aerosfm-run photos/ --out result/ --hfov 84     # extra options go to `aerosfm`
+python -m aerosfm.run photos/          # the same, without installing the command
+```
+
+Results go next to the folder as `photos_aerosfm/` (poses in `sfm/`, dense cloud in `map/`,
+the page in `viewer.html`). It also takes a video file. Photos with GPS in their EXIF data get
+real scale and north; without it the model has an arbitrary scale and orientation. The full run
+is CPU heavy: expect tens of minutes for an 80 photo flight on 2 cores.
+
 ### 3D viewer
 
 Every run writes `viewer.html` next to the results (skip it with `--no-viewer`). It is one
@@ -778,6 +792,12 @@ What you can do in it:
   planar within 0.7 m), otherwise the object is left as measured. It is a heuristic: it can
   square off an irregular building or flatten a pitched roof it should not, so compare with
   `--no-shapes` when exactness matters.
+- **Orthophoto and map view**: the surface is textured with an orthophoto built from your
+  photos (each ground point is looked up in the photos that see it, weighted towards views that
+  look straight down, one brightness gain per photo). Press N or the Map button for a north up,
+  almost orthographic top view like a web map. Limits: no occlusion test (a little roof colour
+  can leak onto ground behind tall buildings), no full colour balancing, and holes in the dense
+  cloud stay empty. `--no-ortho` skips it, `--ortho-size PX` sets the texture size (3072 default).
 - **Layers**: dense cloud, **sparse SIFT points** (the 3D points triangulated from SIFT
   matches, with an option to colour them by height, reprojection error, or number of
   images that see each one), cameras, flight path, ground grid.
