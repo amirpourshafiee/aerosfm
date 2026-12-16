@@ -30,6 +30,7 @@ const hasDense = meta.dense_count > 0;
 const densePos = hasDense ? seg('dense_xyz', Float32Array) : null;
 const denseRgb = hasDense ? seg('dense_rgb', Uint8Array) : null;
 const cams = meta.cameras;
+const hasSurface = !!meta.surface;
 
 function percentile(values, q) {
   const step = Math.max(1, Math.floor(values.length / 20000));
@@ -129,6 +130,69 @@ scene.add(sparse);
 let dense = null;
 if (hasDense) { dense = makePoints(densePos, colours('dense', 'rgb'), 1.5); scene.add(dense); }
 let seenPoints = null;   // highlight of the selected image's 3D points
+
+// ---------------------------------------------------------------- surface mesh
+const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+const LIN = Float32Array.from({ length: 256 }, (_, i) => toLinear(i / 255));
+let mesh = null, meshInfo = { vertices: 0, triangles: 0 };
+const surfaceColours = {};
+function surfaceColour(mode, rgb, zv) {
+  if (surfaceColours[mode]) return surfaceColours[mode];
+  const n = zv.length, out = new Float32Array(3 * n);
+  if (mode === 'rgb') for (let i = 0; i < 3 * n; i++) out[i] = LIN[rgb[i]];
+  else if (mode === 'grey') out.fill(LIN[168]);
+  else {
+    const lo_ = percentile(zv, 0.02), hi_ = percentile(zv, 0.98), span = hi_ - lo_ || 1;
+    ranges.surfaceheight = [lo_, hi_];
+    for (let i = 0; i < n; i++) {
+      const c = LUT[Math.max(0, Math.min(255, Math.round(((zv[i] - lo_) / span) * 255)))];
+      out[3 * i] = toLinear(c[0]); out[3 * i + 1] = toLinear(c[1]); out[3 * i + 2] = toLinear(c[2]);
+    }
+  }
+  return (surfaceColours[mode] = out);
+}
+if (hasSurface) {
+  const S = meta.surface, z = seg('surface_z', Float32Array), rgb8 = seg('surface_rgb', Uint8Array);
+  const nx = S.nx, ny = S.ny, index = new Int32Array(nx * ny).fill(-1);
+  let n = 0;
+  for (let i = 0; i < z.length; i++) if (z[i] === z[i]) index[i] = n++;
+  const pos = new Float32Array(3 * n), zv = new Float32Array(n), rgb = new Uint8Array(3 * n);
+  for (let iy = 0; iy < ny; iy++) for (let ix = 0; ix < nx; ix++) {
+    const i = iy * nx + ix, k = index[i];
+    if (k < 0) continue;
+    pos[3 * k] = S.x0 + (ix + 0.5) * S.cell; pos[3 * k + 1] = S.y0 + (iy + 0.5) * S.cell; pos[3 * k + 2] = z[i]; zv[k] = z[i];
+    rgb[3 * k] = rgb8[3 * i]; rgb[3 * k + 1] = rgb8[3 * i + 1]; rgb[3 * k + 2] = rgb8[3 * i + 2];
+  }
+  let quads = 0;
+  for (let iy = 0; iy < ny - 1; iy++) for (let ix = 0; ix < nx - 1; ix++) {
+    const i = iy * nx + ix;
+    if (index[i] >= 0 && index[i + 1] >= 0 && index[i + nx] >= 0 && index[i + nx + 1] >= 0) quads++;
+  }
+  const faces = new Uint32Array(6 * quads);
+  let f = 0;
+  for (let iy = 0; iy < ny - 1; iy++) for (let ix = 0; ix < nx - 1; ix++) {
+    const i = iy * nx + ix, a = index[i], b = index[i + 1], c = index[i + nx], d = index[i + nx + 1];
+    if (a < 0 || b < 0 || c < 0 || d < 0) continue;
+    if (Math.abs(zv[a] - zv[d]) <= Math.abs(zv[b] - zv[c])) { faces.set([a, b, d, a, d, c], f); }
+    else { faces.set([a, b, c, b, d, c], f); }
+    f += 6;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(surfaceColour('rgb', rgb, zv), 3));
+  g.setIndex(new THREE.BufferAttribute(faces, 1));
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  mesh.userData = { rgb, zv };
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+  meshInfo = { vertices: n, triangles: faces.length / 3 };
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x556070, 1.35));
+  const headlight = new THREE.DirectionalLight(0xffffff, 1.9);
+  headlight.position.set(0.4, 0.6, 1); camera.add(headlight); headlight.target.position.set(0, 0, -1); camera.add(headlight.target);
+  scene.add(camera);
+}
 
 // ---------------------------------------------------------------- cameras
 const camCentre = cams.map((c) => new THREE.Vector3(...c.centre));
@@ -342,9 +406,15 @@ function showPoint(pid) {
 // ---------------------------------------------------------------- measuring
 let measuring = false, measurePts = [];
 const measureGroup = new THREE.Group(); scene.add(measureGroup);
+const raycaster = new THREE.Raycaster();
 function pick(ev) {
   const rect = canvas.getBoundingClientRect(), mx = ev.clientX - rect.left, my = ev.clientY - rect.top;
   camera.updateMatrixWorld();
+  if (mesh && mesh.visible) {
+    raycaster.setFromCamera(new THREE.Vector2((mx / rect.width) * 2 - 1, -((my / rect.height) * 2 - 1)), camera);
+    const hit = raycaster.intersectObject(mesh, false)[0];
+    if (hit) return hit.point.clone();
+  }
   const m = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements;
   const R2 = 11 * 11; let bestW = Infinity, best = null;
   const layers = [];
@@ -427,16 +497,25 @@ function applyColours() {
   const sm = $('c-sparse').value, dm = $('c-dense').value;
   sparse.geometry.attributes.color.array = colours('sparse', sm); sparse.geometry.attributes.color.needsUpdate = true;
   if (dense) { dense.geometry.attributes.color.array = colours('dense', dm); dense.geometry.attributes.color.needsUpdate = true; }
-  legend(dm !== 'rgb' && dense && dense.visible ? 'dense' : 'sparse', dm !== 'rgb' && dense && dense.visible ? dm : sm);
+  const surfMode = $('c-surface').value;
+  if (mesh) {
+    mesh.geometry.attributes.color.array = surfaceColour(surfMode, mesh.userData.rgb, mesh.userData.zv);
+    mesh.geometry.attributes.color.needsUpdate = true;
+  }
+  if (mesh && mesh.visible && surfMode === 'height') legend('surface', 'height');
+  else if (dense && dense.visible && dm !== 'rgb') legend('dense', dm);
+  else legend('sparse', sm);
   redraw = true;
 }
 function layerToggle(id, fn) { $(id).addEventListener('change', () => { fn($(id).checked); applyColours(); redraw = true; }); }
+layerToggle('l-surface', (v) => { if (mesh) mesh.visible = v; });
 layerToggle('l-sparse', (v) => { sparse.visible = v; if (seenPoints) seenPoints.visible = true; });
 layerToggle('l-dense', (v) => { if (dense) dense.visible = v; });
 layerToggle('l-cams', (v) => { camLines.visible = v; selGroup.visible = v; });
 layerToggle('l-path', (v) => { pathLine.visible = v; });
 layerToggle('l-grid', (v) => { grid.visible = v; });
 $('c-sparse').addEventListener('change', applyColours);
+$('c-surface').addEventListener('change', applyColours);
 $('c-dense').addEventListener('change', applyColours);
 $('s-sparse').addEventListener('input', () => { sparse.material.size = Number($('s-sparse').value); if (seenPoints) seenPoints.material.size = sparse.material.size + 2; redraw = true; });
 $('s-dense').addEventListener('input', () => { if (dense) dense.material.size = Number($('s-dense').value); redraw = true; });
@@ -462,7 +541,7 @@ window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'SELECT' || e.metaKey || e.ctrlKey) return;
   const k = e.key.toLowerCase(), flip = (id) => { $(id).checked = !$(id).checked; $(id).dispatchEvent(new Event('change')); };
   if (k === 'f') view('fit'); else if (k === 't') view('top'); else if (k === 'y') view('side');
-  else if (k === 'd' && dense) flip('l-dense'); else if (k === 's') flip('l-sparse'); else if (k === 'c') flip('l-cams');
+  else if (k === 'u' && mesh) flip('l-surface'); else if (k === 'd' && dense) flip('l-dense'); else if (k === 's') flip('l-sparse'); else if (k === 'c') flip('l-cams');
   else if (k === 'g') flip('l-grid'); else if (k === 'p') flip('l-path'); else if (k === 'm') setMeasure(!measuring);
   else if (k === 'k' && selected >= 0) { flip('k-show'); }
   else if (k === 'arrowright' && cams.length) select(selected < 0 ? 0 : (selected + 1) % cams.length);
@@ -481,6 +560,7 @@ document.title = `${meta.title} · aerosfm viewer`;
 $('scene-title').textContent = meta.title;
 const chips = [[fmt(nSparse), 'sparse points'], [String(cams.length), 'images'], [meta.mean_error.toFixed(2) + ' px', 'mean error']];
 if (hasDense) chips.unshift([fmt(meta.dense_count), 'dense points']);
+if (hasSurface) chips.unshift([fmt(meshInfo.triangles), 'surface triangles']);
 $('chips').innerHTML = chips.map(([a, b]) => `<span class="chip"><b>${a}</b> ${b}</span>`).join('');
 $('cam-sub').textContent = `${cams.length} registered images`;
 $('img-count').textContent = `(${cams.length})`;
@@ -490,6 +570,10 @@ $('cam-list').innerHTML = cams.map((c, i) => `<div class="item" data-i="${i}"><s
 $('cam-list').addEventListener('click', (e) => { const el = e.target.closest('.item'); if (el) select(Number(el.dataset.i)); });
 if (!cams.some((c) => c.thumb)) $('kp-info').textContent = 'No photos were embedded, so keypoints are shown on a blank frame.';
 if (hasDense) { $('l-sparse').checked = false; sparse.visible = false; }
+if (hasSurface) {
+  $('l-dense').checked = false; if (dense) dense.visible = false;
+  $('surface-sub').textContent = `${fmt(meshInfo.triangles)} triangles, ${meta.surface.cell.toFixed(2)} ${unit} cells`;
+} else { $('l-surface').checked = false; $('l-surface').disabled = true; $('c-surface').disabled = true; $('surface-sub').textContent = 'needs a dense cloud'; }
 if (window.innerWidth < 820) $('left').classList.add('collapsed');
 
 camera.position.copy(centre).add(new THREE.Vector3(0.75, -1.05, 0.8).normalize().multiplyScalar(extent * 1.15));
@@ -512,4 +596,4 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 // Handles for automated checks
-window.__viewer = { select, view, setMeasure, cams: () => cams, scene, camera, renderer, setTheme, showPoint, state: () => ({ selected, measuring, measurePts: measurePts.length }) };
+window.__viewer = { mesh: () => ({ ...meshInfo, visible: !!mesh && mesh.visible }), select, view, setMeasure, cams: () => cams, scene, camera, renderer, setTheme, showPoint, state: () => ({ selected, measuring, measurePts: measurePts.length }) };

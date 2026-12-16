@@ -761,10 +761,15 @@ file: double click it, or run `aerosfm-view result/`. It needs no server and no 
 aerosfm-view result/                     # open a folder written by aerosfm
 aerosfm-view result/ --images photos/    # embed the photos (needed if the run has no inputs.json)
 aerosfm-view model/sparse --dense dense.ply -o scene.html --no-open
+aerosfm-view result/ --no-surface        # points only; --surface-cells N sets the mesh detail
 ```
 
 What you can do in it:
 
+- **Surface**: a smoothed, hole filled mesh with photo colours and shading, built from the
+  dense cloud (press U to toggle; colour by photo, height, or neutral grey to judge the shape).
+  It is a height map (one height per ground cell), so it has no overhangs or facades, and
+  holes bigger than about 6 cells are left open on purpose. Needs a dense cloud.
 - **Layers**: dense cloud, **sparse SIFT points** (the 3D points triangulated from SIFT
   matches, with an option to colour them by height, reprojection error, or number of
   images that see each one), cameras, flight path, ground grid.
@@ -774,7 +779,8 @@ What you can do in it:
 - **Measure**: press M and click two points (distance, horizontal and vertical parts).
 - Fit, top and side views, light or dark theme, screenshot, keyboard shortcuts (press ?).
 
-Limits: the dense cloud is thinned to 800 thousand points by default (`--max-dense`), and
+Limits: the surface grid comes from the full dense cloud (up to 400 thousand cells by
+default); the point layer is thinned to 800 thousand points by default (`--max-dense`), and
 only 2500 unmatched keypoints per image are embedded (`--max-unmatched`), to keep the file
 small; a typical 80 photo flight gives 15 to 35 MB. Distances are in the model's units
 (metres when the photos have GPS). The viewer was checked in headless Chrome with software

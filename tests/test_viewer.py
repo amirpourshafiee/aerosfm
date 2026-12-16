@@ -172,8 +172,7 @@ def test_page_runs_in_a_real_browser_without_errors(reconstruction, scene, tmp_p
         assert page.evaluate("window.__viewer.state().selected") == 3
         page.keyboard.press("Escape")
         assert not page.is_visible("#right")
-        page.evaluate("document.getElementById('l-sparse').click()")      # sparse SIFT points off
-        page.evaluate("document.getElementById('l-sparse').click()")      # and on again
+        page.evaluate("document.getElementById('l-sparse').click()")      # sparse SIFT points on (off by default with a dense cloud)
         assert page.evaluate("window.__viewer.scene.children.some(o => o.isPoints && o.visible)")
         browser.close()
     assert errors == []

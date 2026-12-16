@@ -1,0 +1,122 @@
+import numpy as np
+import pytest
+
+from aerosfm import products
+from aerosfm.viewer.surface import build_heightfield, triangles
+
+
+def _scene(seed=0, n=500_000):
+    """Gentle ground, a 8 m tall box building, noise, a small and a big hole, far spikes."""
+    rng = np.random.default_rng(seed)
+    x, y = rng.uniform(0, 100, n), rng.uniform(0, 80, n)
+    truth = lambda X, Y: 0.02 * X + 0.5 * np.sin(Y / 10) + 8 * ((X > 30) & (X < 50) & (Y > 20) & (Y < 45))
+    z = truth(x, y) + rng.normal(0, 0.05, n)
+    small = (x > 70) & (x < 71.5) & (y > 10) & (y < 11.5)
+    big = (x > 5) & (x < 30) & (y > 55) & (y < 78)
+    keep = ~small & ~big
+    pts = np.c_[x, y, z][keep]
+    cols = np.c_[x * 2.5, y * 3, np.full(n, 90)][keep].astype(np.uint8)
+    spikes = np.c_[rng.uniform(0, 100, 300), rng.uniform(0, 80, 300), rng.uniform(40, 60, 300)]
+    pts = np.vstack([pts, spikes])
+    cols = np.vstack([cols, np.full((300, 3), 255, np.uint8)])
+    return pts, cols, truth
+
+
+def _centres(f):
+    X = f["x0"] + (np.arange(f["nx"]) + 0.5) * f["cell"]
+    Y = f["y0"] + (np.arange(f["ny"]) + 0.5) * f["cell"]
+    return np.meshgrid(X, Y)
+
+
+def test_heightfield_follows_the_ground_and_the_building():
+    pts, cols, truth = _scene()
+    f = build_heightfield(pts, cols)
+    XX, YY = _centres(f)
+    ok = ~np.isnan(f["z"])
+    err = np.abs(f["z"] - truth(XX, YY))
+    # edges of the building are legitimately off by about a cell; judge the interior
+    inner = ok & ~((np.abs(XX - 30) < 1) | (np.abs(XX - 50) < 1)) | ok & ((YY < 18) | (YY > 47))
+    assert np.median(err[ok]) < 0.05
+    assert np.percentile(err[inner], 99) < 0.5
+
+
+def test_spikes_are_removed_and_holes_are_handled():
+    pts, cols, _ = _scene()
+    f = build_heightfield(pts, cols)
+    XX, YY = _centres(f)
+    ok = ~np.isnan(f["z"])
+    assert np.nanmax(f["z"]) < 12                       # far spikes at z 40 to 60 are gone
+    small = (XX > 70.3) & (XX < 71.2) & (YY > 10.3) & (YY < 11.2)
+    big = (XX > 8) & (XX < 27) & (YY > 58) & (YY < 75)
+    assert ok[small].mean() > 0.95                      # a small gap is filled
+    assert ok[big].mean() == 0                          # a big gap is not invented
+    assert triangles(f) > 0 and f["rgb"].shape == (f["ny"], f["nx"], 3)
+
+
+def test_colours_come_from_the_points():
+    pts, cols, _ = _scene()
+    f = build_heightfield(pts, cols)
+    XX, YY = _centres(f)
+    ok = ~np.isnan(f["z"])
+    assert np.abs(f["rgb"][..., 0].astype(float)[ok] - np.clip(XX[ok] * 2.5, 0, 255)).mean() < 6
+
+
+def test_too_few_points_gives_nothing():
+    assert build_heightfield(np.zeros((10, 3)), np.zeros((10, 3), np.uint8)) is None
+
+
+def test_cell_count_is_bounded():
+    pts, cols, _ = _scene(n=200_000)
+    f = build_heightfield(pts, cols, max_cells=20_000)
+    assert f["nx"] * f["ny"] <= 25_000
+
+
+def test_export_carries_the_surface(reconstruction, scene, tmp_path):
+    from aerosfm.viewer import export
+    from tests.test_viewer import _array, _split
+
+    _, _, work = reconstruction
+    pts, cols, _ = _scene(n=100_000)
+    dense = tmp_path / "dense.ply"
+    products.write_ply(dense, pts, cols)
+    out = export.write_viewer(tmp_path / "v.html", work / "sparse", dense_ply=dense, max_dense=5000)
+    _, meta, blob = _split(out)
+    S = meta["surface"]
+    z = _array(meta, blob, "surface_z", np.float32).reshape(S["ny"], S["nx"])
+    assert np.isfinite(z).sum() > 0 and S["triangles"] > 0
+    assert _array(meta, blob, "surface_rgb", np.uint8).size == S["nx"] * S["ny"] * 3
+    assert meta["dense_count"] == 5000                  # the point layer is still thinned
+    off = export.write_viewer(tmp_path / "w.html", work / "sparse", dense_ply=dense, surface=False)
+    assert _split(off)[1]["surface"] is None
+
+
+def test_browser_builds_the_mesh(reconstruction, scene, tmp_path):
+    import shutil
+
+    sync_api = pytest.importorskip("playwright.sync_api")
+    chrome = shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
+    if not chrome:
+        pytest.skip("no Chrome or Chromium installed")
+    from aerosfm.viewer import export
+
+    _, _, work = reconstruction
+    pts, cols, _ = _scene(n=100_000)
+    dense = tmp_path / "dense.ply"
+    products.write_ply(dense, pts, cols)
+    out = export.write_viewer(tmp_path / "v.html", work / "sparse", dense_ply=dense)
+    errors = []
+    with sync_api.sync_playwright() as p:
+        b = p.chromium.launch(executable_path=chrome, args=[
+            "--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        page = b.new_page(viewport={"width": 1000, "height": 700})
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(out.as_uri())
+        page.wait_for_function("window.__viewer !== undefined", timeout=20000)
+        m = page.evaluate("window.__viewer.mesh()")
+        assert m["visible"] and m["triangles"] > 1000
+        for mode in ("height", "grey", "rgb"):
+            page.select_option("#c-surface", mode)
+        page.keyboard.press("u")
+        assert not page.evaluate("window.__viewer.mesh().visible")
+        b.close()
+    assert errors == []

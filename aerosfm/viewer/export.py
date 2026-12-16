@@ -98,7 +98,7 @@ class _Blob:
 
 def build_scene(sparse_dir, images_dir=None, dense_ply=None, max_dense=1_200_000,
                 thumb_size=480, thumb_quality=72, max_unmatched=2500, title=None,
-                units="m", seed=0):
+                units="m", seed=0, surface=True, surface_cells=400_000):
     """Returns (meta dict, blob bytes) describing the scene."""
     import pycolmap
 
@@ -123,11 +123,26 @@ def build_scene(sparse_dir, images_dir=None, dense_ply=None, max_dense=1_200_000
     blob.add("sparse_track", track.astype(np.uint16))
 
     dense_total = dense_kept = 0
+    surface_meta = None
     if dense_ply:
-        dpts, dcols, dense_total = read_ply(dense_ply, max_dense, seed)
-        dense_kept = len(dpts)
-        blob.add("dense_xyz", (dpts - centre).astype(np.float32))
-        blob.add("dense_rgb", dcols)
+        full, full_cols, dense_total = read_ply(dense_ply, None, seed)
+        full -= centre
+        if surface:
+            from .surface import build_heightfield, triangles
+
+            field = build_heightfield(full, full_cols, max_cells=surface_cells)
+            if field is not None and triangles(field) > 0:
+                blob.add("surface_z", field["z"])
+                blob.add("surface_rgb", field["rgb"])
+                surface_meta = {k: field[k] for k in ("nx", "ny", "x0", "y0", "cell")}
+                surface_meta.update(triangles=triangles(field), stats=field["stats"])
+        keep = np.arange(len(full))
+        if len(full) > max_dense:
+            keep = np.sort(np.random.default_rng(seed).choice(len(full), max_dense, replace=False))
+        dense_kept = len(keep)
+        blob.add("dense_xyz", full[keep].astype(np.float32))
+        blob.add("dense_rgb", full_cols[keep])
+        del full, full_cols
 
     cameras = []
     for im in sorted(rec.images.values(), key=lambda i: i.name):
@@ -162,7 +177,7 @@ def build_scene(sparse_dir, images_dir=None, dense_ply=None, max_dense=1_200_000
 
     meta = {"title": title or sparse_dir.parent.name or "reconstruction", "units": units,
             "sparse_count": int(len(pts)), "dense_count": int(dense_kept),
-            "dense_total": int(dense_total),
+            "dense_total": int(dense_total), "surface": surface_meta,
             "mean_error": float(err.mean()), "mean_track": float(track.mean()),
             "cameras": cameras, "blob": blob.index,
             "bounds": {"min": (pts.min(0) - centre).tolist(), "max": (pts.max(0) - centre).tolist()},

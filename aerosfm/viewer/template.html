@@ -23,6 +23,8 @@
 <aside id="left" class="panel glass">
   <section>
     <h3>Layers</h3>
+    <label class="row"><span class="grow"><b>Surface</b><small id="surface-sub">smoothed mesh from the dense cloud</small></span>
+      <span class="switch"><input type="checkbox" id="l-surface" checked><i></i></span></label>
     <label class="row"><span class="grow"><b>Dense cloud</b><small id="dense-sub">stereo points</small></span>
       <span class="switch"><input type="checkbox" id="l-dense" checked><i></i></span></label>
     <label class="row"><span class="grow"><b>Sparse SIFT points</b><small>3D points triangulated from SIFT matches</small></span>
@@ -37,6 +39,8 @@
 
   <section>
     <h3>Appearance</h3>
+    <div class="field"><span>Colour surface by</span>
+      <select id="c-surface"><option value="rgb">Photo colour</option><option value="height">Height</option><option value="grey">Neutral grey (shows form)</option></select></div>
     <div class="field"><span>Colour sparse points by</span>
       <select id="c-sparse">
         <option value="rgb">Photo colour</option>
@@ -91,7 +95,7 @@
   <h3>Shortcuts</h3>
   <table>
     <tr><td>F</td><td>Fit the scene</td></tr><tr><td>T / Y</td><td>Top / side view</td></tr>
-    <tr><td>D / S / C</td><td>Toggle dense / sparse / cameras</td></tr><tr><td>G / P</td><td>Toggle grid / flight path</td></tr>
+    <tr><td>U / D / S / C</td><td>Toggle surface / dense / sparse / cameras</td></tr><tr><td>G / P</td><td>Toggle grid / flight path</td></tr>
     <tr><td>M</td><td>Measure: click two points</td></tr><tr><td>K</td><td>Toggle SIFT keypoints on the image</td></tr>
     <tr><td>&larr; &rarr;</td><td>Previous / next image</td></tr><tr><td>Esc</td><td>Close image, clear measurement</td></tr>
   </table>
