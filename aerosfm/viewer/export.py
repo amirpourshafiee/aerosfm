@@ -98,7 +98,7 @@ class _Blob:
 
 def build_scene(sparse_dir, images_dir=None, dense_ply=None, max_dense=1_200_000,
                 thumb_size=480, thumb_quality=72, max_unmatched=2500, title=None,
-                units="m", seed=0, surface=True, surface_cells=400_000):
+                units="m", seed=0, surface=True, surface_cells=400_000, shapes=True):
     """Returns (meta dict, blob bytes) describing the scene."""
     import pycolmap
 
@@ -130,7 +130,7 @@ def build_scene(sparse_dir, images_dir=None, dense_ply=None, max_dense=1_200_000
         if surface:
             from .surface import build_heightfield, triangles
 
-            field = build_heightfield(full, full_cols, max_cells=surface_cells)
+            field = build_heightfield(full, full_cols, max_cells=surface_cells, shapes=shapes)
             if field is not None and triangles(field) > 0:
                 blob.add("surface_z", field["z"])
                 blob.add("surface_rgb", field["rgb"])

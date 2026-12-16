@@ -49,6 +49,8 @@ def build_parser():
     ap.add_argument("--max-unmatched", type=int, default=2500, metavar="N",
                     help="unmatched SIFT keypoints kept per image (default 2500)")
     ap.add_argument("--no-surface", action="store_true", help="do not build the surface mesh from the dense cloud")
+    ap.add_argument("--no-shapes", action="store_true",
+                    help="keep raw heights: do not snap tall non-green objects to rectangles, circles and flat tops")
     ap.add_argument("--surface-cells", type=int, default=400_000, metavar="N",
                     help="at most N height grid cells for the surface (default 400000; mesh detail and file size)")
     ap.add_argument("--title")
@@ -74,7 +76,7 @@ def main(argv=None):
     try:
         write_viewer(out, sparse, images_dir=images, dense_ply=dense, max_dense=args.max_dense,
                      thumb_size=args.thumb, max_unmatched=args.max_unmatched, title=args.title,
-                     surface=not args.no_surface, surface_cells=args.surface_cells)
+                     surface=not args.no_surface, surface_cells=args.surface_cells, shapes=not args.no_shapes)
     except (ValueError, OSError, RuntimeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

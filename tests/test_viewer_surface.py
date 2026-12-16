@@ -120,3 +120,51 @@ def test_browser_builds_the_mesh(reconstruction, scene, tmp_path):
         assert not page.evaluate("window.__viewer.mesh().visible")
         b.close()
     assert errors == []
+
+
+def _city(seed=1, n=900_000):
+    """Flat ground, a rotated 24 x 14 m grey building (7 m), a round grey tank (r 5 m, 6 m),
+    a green tree (r 5 m, 8 m), noise on everything."""
+    rng = np.random.default_rng(seed)
+    x, y = rng.uniform(0, 120, n), rng.uniform(0, 90, n)
+    z = np.zeros(n)
+    col = np.tile(np.array([120, 110, 90], np.uint8), (n, 1))
+    a = np.deg2rad(20)
+    u = (x - 40) * np.cos(a) + (y - 45) * np.sin(a)
+    v = -(x - 40) * np.sin(a) + (y - 45) * np.cos(a)
+    bld = (np.abs(u) < 12) & (np.abs(v) < 7)
+    tank = (x - 90) ** 2 + (y - 30) ** 2 < 25
+    tree = (x - 80) ** 2 + (y - 70) ** 2 < 25
+    z[bld], z[tank], z[tree] = 7, 6, 8
+    col[bld] = col[tank] = (170, 170, 175)
+    col[tree] = (30, 110, 30)
+    z += rng.normal(0, 0.12, n) + np.where(bld, rng.normal(0, 0.3, n), 0)
+    return np.c_[x, y, z], col, dict(bld=bld, tank=tank, tree=tree)
+
+
+def test_shape_prior_snaps_man_made_objects_and_leaves_trees():
+    pts, cols, _ = _city()
+    raw = build_heightfield(pts, cols, shapes=False)
+    f = build_heightfield(pts, cols, shapes=True)
+    s = f["stats"]["shapes"]
+    assert s["objects"] == 2 and s["rectangles"] == 1 and s["circles"] == 1 and s["left_alone"] == 0
+    XX, YY = _centres(f)
+    a = np.deg2rad(20)
+    u = (XX - 40) * np.cos(a) + (YY - 45) * np.sin(a)
+    v = -(XX - 40) * np.sin(a) + (YY - 45) * np.cos(a)
+    roof = (np.abs(u) < 10) & (np.abs(v) < 5)
+    assert np.nanstd(f["z"][roof]) < 0.5 * np.nanstd(raw["z"][roof])       # flatter top than raw
+    assert abs(np.nanmedian(f["z"][roof]) - 7) < 0.4
+    tree = ((XX - 80) ** 2 + (YY - 70) ** 2) < 16
+    assert abs(np.nanmedian(f["z"][tree]) - np.nanmedian(raw["z"][tree])) < 0.5   # trees untouched
+    # the outline is sharper: fewer cells in the slope between ground and roof
+    ring = lambda g: ((g > 1.0) & (g < 6.0)).sum()
+    assert ring(np.nan_to_num(f["z"])[(np.abs(u) < 14) & (np.abs(v) < 9)]) <= \
+        ring(np.nan_to_num(raw["z"])[(np.abs(u) < 14) & (np.abs(v) < 9)])
+
+
+def test_shape_prior_can_be_switched_off_and_ignores_low_things():
+    pts, cols, _ = _city()
+    assert "shapes" not in build_heightfield(pts, cols, shapes=False)["stats"]
+    pts[:, 2] *= 0.1                                   # nothing taller than 0.8 m: no objects
+    assert build_heightfield(pts, cols)["stats"]["shapes"]["objects"] == 0

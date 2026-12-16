@@ -770,6 +770,14 @@ What you can do in it:
   dense cloud (press U to toggle; colour by photo, height, or neutral grey to judge the shape).
   It is a height map (one height per ground cell), so it has no overhangs or facades, and
   holes bigger than about 6 cells are left open on purpose. Needs a dense cloud.
+  **Aerial shape prior** (on by default, `--no-shapes` to turn off): tall (over 2 m), non green
+  objects are assumed man made. Their outline is snapped to a rotated rectangle, circle or
+  simple polygon, the top is replaced by a fitted plane when it is planar, and anything
+  sticking out of the outline is cut back to the ground. Green things stay organic, only
+  single cell spikes are removed. Each change is gated (outline overlap at least 0.8, top
+  planar within 0.7 m), otherwise the object is left as measured. It is a heuristic: it can
+  square off an irregular building or flatten a pitched roof it should not, so compare with
+  `--no-shapes` when exactness matters.
 - **Layers**: dense cloud, **sparse SIFT points** (the 3D points triangulated from SIFT
   matches, with an option to colour them by height, reprojection error, or number of
   images that see each one), cameras, flight path, ground grid.
