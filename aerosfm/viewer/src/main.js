@@ -134,6 +134,7 @@ let seenPoints = null;   // highlight of the selected image's 3D points
 // ---------------------------------------------------------------- surface mesh
 const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 const LIN = Float32Array.from({ length: 256 }, (_, i) => toLinear(i / 255));
+let surf = null, orthoImg = null, onOrthoLoaded = null;
 let mesh = null, meshInfo = { vertices: 0, triangles: 0 };
 const surfaceColours = {};
 function surfaceColour(mode, rgb, zv) {
@@ -153,6 +154,7 @@ function surfaceColour(mode, rgb, zv) {
 }
 if (hasSurface) {
   const S = meta.surface, z = seg('surface_z', Float32Array), rgb8 = seg('surface_rgb', Uint8Array);
+  surf = { S, z, rgb8 };
   const nx = S.nx, ny = S.ny, index = new Int32Array(nx * ny).fill(-1);
   let n = 0;
   for (let i = 0; i < z.length; i++) if (z[i] === z[i]) index[i] = n++;
@@ -198,6 +200,7 @@ if (hasSurface) {
       tex.needsUpdate = true;
       mesh.userData.orthoMat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
       mesh.userData.vertexMat = mesh.material;
+      orthoImg = img; if (onOrthoLoaded) onOrthoLoaded();
       redraw = true; applyColours();
     };
     img.src = URL.createObjectURL(new Blob([seg('ortho_jpg', Uint8Array)], { type: 'image/jpeg' }));
@@ -576,6 +579,245 @@ function hint(text) {
 }
 controls.addEventListener('start', () => { tween = null; if (!measuring) hint(null); });
 
+
+// ---------------------------------------------------------------- first person walk and minimap
+// An observer stands on the surface (eye height above the surface grid) and looks around like a
+// street view pegman: drag to look, double click the ground to walk there, W A S D or the arrow
+// keys to move. The minimap shows where the observer is and which way it faces; click it to jump.
+const walk = { on: false, armed: false, x: 0, y: 0, yaw: Math.PI / 2, pitch: -0.05, fov: 70, glide: null, saved: null };
+const eyeDefault = unit === 'm' ? 1.7 : extent * 0.004;
+$('s-eye').min = (eyeDefault * 0.3).toFixed(3); $('s-eye').max = (eyeDefault * 15).toFixed(3); $('s-eye').step = (eyeDefault * 0.05).toFixed(3); $('s-eye').value = eyeDefault;
+const eyeHeight = () => Number($('s-eye').value);
+const held = new Set();
+let mmDirty = true, mmBase = null;
+
+function groundAt(x, y) {
+  if (!surf) return null;
+  const { S, z } = surf, fx = (x - S.x0) / S.cell - 0.5, fy = (y - S.y0) / S.cell - 0.5;
+  const ix = Math.floor(fx), iy = Math.floor(fy), ax = fx - ix, ay = fy - iy;
+  let sum = 0, wsum = 0;
+  for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+    const cx = ix + i, cy = iy + j;
+    if (cx < 0 || cy < 0 || cx >= S.nx || cy >= S.ny) continue;
+    const v = z[cy * S.nx + cx]; if (v !== v) continue;
+    const w = (i ? ax : 1 - ax) * (j ? ay : 1 - ay); sum += v * w; wsum += w;
+  }
+  return wsum > 0.25 ? sum / wsum : null;
+}
+// first point where a ray meets the surface grid, found by marching and then bisecting
+function rayHit(o, d, maxDist = extent * 4) {
+  if (!surf) return null;
+  const base = surf.S.cell * 0.5;
+  let t = 0, prev = 0;
+  while (t < maxDist) {
+    const x = o.x + d.x * t, y = o.y + d.y * t, h = groundAt(x, y);
+    if (h !== null && o.z + d.z * t <= h) {
+      let a = prev, b = t;
+      for (let k = 0; k < 14; k++) { const m = (a + b) / 2, hm = groundAt(o.x + d.x * m, o.y + d.y * m); if (hm !== null && o.z + d.z * m <= hm) b = m; else a = m; }
+      const px = o.x + d.x * b, py = o.y + d.y * b, hh = groundAt(px, py);
+      return hh === null ? null : new THREE.Vector3(px, py, hh);
+    }
+    prev = t; t += Math.max(base, t * 0.002);
+  }
+  return null;
+}
+function mouseHit(e) {
+  const r = canvas.getBoundingClientRect();
+  camera.updateMatrixWorld();
+  raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1)), camera);
+  return rayHit(raycaster.ray.origin, raycaster.ray.direction);
+}
+
+const spot = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.9, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide }));
+spot.visible = false; spot.renderOrder = 12; scene.add(spot);
+
+function applyWalkCamera() {
+  const g = groundAt(walk.x, walk.y);
+  const z = (g === null ? (walk.z ?? groundZ) : g) + eyeHeight(); walk.z = z - eyeHeight();
+  const cp = Math.cos(walk.pitch);
+  camera.position.set(walk.x, walk.y, z);
+  camera.lookAt(walk.x + cp * Math.cos(walk.yaw), walk.y + cp * Math.sin(walk.yaw), z + Math.sin(walk.pitch));
+  mmDirty = true; redraw = true;
+}
+function setWalkVisuals(on) {
+  if (on) {
+    walk.saved = { pos: camera.position.clone(), target: controls.target.clone(), fov: camera.fov, near: camera.near, bg: scene.background,
+      vis: [camLines, selGroup, pathLine, grid, marker, sparse, dense].map((o) => (o ? o.visible : false)) };
+    [camLines, selGroup, pathLine, grid, marker, sparse].forEach((o) => { o.visible = false; });
+    if (dense) dense.visible = false;
+    if (mesh) mesh.visible = true;
+    camera.near = Math.max(extent * 0.00004, 0.03);
+    scene.background = new THREE.Color(0xa9c4e4);
+  } else if (walk.saved) {
+    const sv = walk.saved;
+    [camLines, selGroup, pathLine, grid, marker, sparse, dense].forEach((o, i) => { if (o) o.visible = sv.vis[i]; });
+    camera.near = sv.near; scene.background = sv.bg; camera.fov = sv.fov; camera.up.set(0, 0, 1);
+    camera.position.copy(sv.pos); controls.target.copy(sv.target); camera.lookAt(sv.target);
+  }
+  camera.updateProjectionMatrix();
+}
+function setObserver(x, y, yaw) {
+  if (!surf || groundAt(x, y) === null) return false;
+  walk.x = x; walk.y = y; if (yaw !== undefined) walk.yaw = yaw; walk.glide = null;
+  if (!walk.on) {
+    walk.on = true; walk.armed = false; setWalkVisuals(true);
+    walk.panelWasOpen = !$('left').classList.contains('collapsed'); $('left').classList.add('collapsed');
+    controls.enabled = false; tween = null;
+    camera.fov = walk.fov; camera.updateProjectionMatrix();
+    $('v-walk').classList.add('on'); $('minimap').hidden = false; canvas.style.cursor = 'grab';
+    hint('Drag to look around · double click the ground to walk there · W A S D or arrows to move · wheel to zoom · Esc to leave');
+    drawMinimapBase();
+  }
+  applyWalkCamera();
+  return true;
+}
+function exitWalk() {
+  if (!walk.on && !walk.armed) return;
+  const wasOn = walk.on;
+  walk.on = false; walk.armed = false; walk.glide = null; held.clear();
+  if (wasOn) { setWalkVisuals(false); if (walk.panelWasOpen) $('left').classList.remove('collapsed'); }
+  controls.enabled = true; controls.update();
+  spot.visible = false; $('v-walk').classList.remove('on'); $('minimap').hidden = true; canvas.style.cursor = measuring ? 'crosshair' : '';
+  hint(null); redraw = true;
+}
+function armWalk() {
+  if (!surf) { hint('Walk mode needs a dense cloud (surface)'); return; }
+  if (walk.on) { exitWalk(); return; }
+  if (walk.armed) { exitWalk(); return; }
+  walk.armed = true; if (measuring) setMeasure(false);
+  $('v-walk').classList.add('on'); canvas.style.cursor = 'crosshair';
+  hint('Click on the surface to put the observer there (Esc cancels)');
+}
+function glideTo(x, y) {
+  if (groundAt(x, y) === null) return;
+  const dist = Math.hypot(x - walk.x, y - walk.y);
+  if (dist < 1e-6) return;
+  const target = Math.atan2(y - walk.y, x - walk.x);
+  walk.glide = { t0: performance.now(), dur: Math.min(2600, 350 + (dist / (eyeDefault * 3.2)) * 1000), x0: walk.x, y0: walk.y, x1: x, y1: y,
+    yaw0: walk.yaw, dyaw: Math.atan2(Math.sin(target - walk.yaw), Math.cos(target - walk.yaw)) };
+}
+function walkStep(now, dt) {
+  if (!walk.on) return;
+  if (walk.glide) {
+    const g = walk.glide, u = Math.min(1, (now - g.t0) / g.dur), e = u * u * (3 - 2 * u), turn = Math.min(1, u * 3);
+    walk.x = g.x0 + (g.x1 - g.x0) * e; walk.y = g.y0 + (g.y1 - g.y0) * e; walk.yaw = g.yaw0 + g.dyaw * (turn * turn * (3 - 2 * turn));
+    if (u >= 1) walk.glide = null;
+    applyWalkCamera();
+  }
+  if (held.size && dt > 0) {
+    let f = 0, s = 0, t = 0;
+    if (held.has('w') || held.has('arrowup')) f += 1; if (held.has('s') || held.has('arrowdown')) f -= 1;
+    if (held.has('d')) s += 1; if (held.has('a')) s -= 1;
+    if (held.has('arrowright')) t -= 1; if (held.has('arrowleft')) t += 1;
+    if (f || s || t) {
+      walk.glide = null;
+      const v = eyeDefault * 2.4 * (held.has('shift') ? 3 : 1) * dt, c = Math.cos(walk.yaw), sn = Math.sin(walk.yaw);
+      const nx = walk.x + (c * f + sn * s) * v, ny = walk.y + (sn * f - c * s) * v;
+      if (groundAt(nx, ny) !== null) { walk.x = nx; walk.y = ny; }
+      walk.yaw += t * 1.4 * dt;
+      applyWalkCamera();
+    }
+  }
+}
+
+// mouse: look around, double click to walk, hover shows where a double click would go
+let look = null;
+canvas.addEventListener('pointerdown', (e) => {
+  if (!walk.on) return;
+  look = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'grabbing';
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!walk.on) return;
+  if (look) {
+    const k = (camera.fov / 70) * 0.0042;
+    walk.yaw -= (e.clientX - look.x) * k; walk.pitch = Math.max(-1.45, Math.min(1.45, walk.pitch + (e.clientY - look.y) * k));
+    look.x = e.clientX; look.y = e.clientY; applyWalkCamera(); spot.visible = false; return;
+  }
+  const h = mouseHit(e);
+  if (h) { const dist = camera.position.distanceTo(h); spot.position.set(h.x, h.y, h.z + dist * 0.002); spot.scale.setScalar(Math.max(eyeDefault * 0.25, dist * 0.022)); spot.visible = true; }
+  else spot.visible = false;
+  redraw = true;
+});
+canvas.addEventListener('pointerup', () => { if (walk.on) { look = null; canvas.style.cursor = 'grab'; } });
+canvas.addEventListener('pointerleave', () => { if (walk.on && !look) { spot.visible = false; redraw = true; } });
+canvas.addEventListener('dblclick', (e) => { if (!walk.on) return; const h = mouseHit(e); if (h) glideTo(h.x, h.y); });
+canvas.addEventListener('wheel', (e) => {
+  if (!walk.on) return; e.preventDefault();
+  camera.fov = Math.max(25, Math.min(95, camera.fov + Math.sign(e.deltaY) * 4)); camera.updateProjectionMatrix(); mmDirty = true; redraw = true;
+}, { passive: false });
+// a plain click in bird view while the observer is being placed
+canvas.addEventListener('pointerup', (e) => {
+  if (!walk.armed || walk.on || !down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
+  const h = mouseHit(e); if (!h) { hint('That spot is outside the surface. Click on the surface.'); return; }
+  const d = new THREE.Vector3(); camera.getWorldDirection(d);
+  const yaw = Math.hypot(d.x, d.y) > 0.2 ? Math.atan2(d.y, d.x) : Math.PI / 2;     // face where the bird view looks, north from straight above
+  setObserver(h.x, h.y, yaw); down = null;
+}, true);
+
+// minimap
+const mm = $('mm'), mmc = mm.getContext('2d');
+function mmGeometry() {
+  const S = surf.S, w = S.nx * S.cell, h = S.ny * S.cell, k = 210 / Math.max(w, h);
+  return { S, w, h, k, W: Math.max(60, Math.round(w * k)), H: Math.max(60, Math.round(h * k)) };
+}
+function drawMinimapBase() {
+  if (!surf) return;
+  const g = mmGeometry(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  mm.width = g.W * dpr; mm.height = g.H * dpr; mm.style.width = g.W + 'px'; mm.style.height = g.H + 'px';
+  const base = document.createElement('canvas'); base.width = g.W * dpr; base.height = g.H * dpr;
+  const b = base.getContext('2d');
+  b.fillStyle = '#1b2230'; b.fillRect(0, 0, base.width, base.height);
+  const { S, rgb8, z } = surf;
+  // surface colours at low resolution first, the orthophoto on top once it has loaded
+  const tmp = document.createElement('canvas'); tmp.width = S.nx; tmp.height = S.ny;
+  const tc = tmp.getContext('2d'), id = tc.createImageData(S.nx, S.ny);
+  for (let iy = 0; iy < S.ny; iy++) for (let ix = 0; ix < S.nx; ix++) {
+    const i = iy * S.nx + ix, o = ((S.ny - 1 - iy) * S.nx + ix) * 4;     // north up
+    if (z[i] === z[i]) { id.data[o] = rgb8[3 * i]; id.data[o + 1] = rgb8[3 * i + 1]; id.data[o + 2] = rgb8[3 * i + 2]; id.data[o + 3] = 255; }
+  }
+  tc.putImageData(id, 0, 0); b.imageSmoothingQuality = 'high'; b.drawImage(tmp, 0, 0, base.width, base.height);
+  if (orthoImg && S.ortho) {
+    const O = S.ortho, sx = base.width / g.w, sy = base.height / g.h;
+    b.drawImage(orthoImg, (O.xmin - S.x0) * sx, (S.y0 + g.h - O.ymax) * sy, O.width * O.px * sx, O.height * O.px * sy);
+  }
+  mmBase = base; mmDirty = true;
+}
+onOrthoLoaded = () => { if (walk.on) drawMinimapBase(); };
+function drawMinimap() {
+  if (!walk.on || !mmBase) return;
+  const g = mmGeometry(), c = mmc, dpr = mm.width / g.W;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, mm.width, mm.height); c.drawImage(mmBase, 0, 0);
+  c.scale(dpr, dpr);
+  const px = ((walk.x - g.S.x0) / g.w) * g.W, py = (1 - (walk.y - g.S.y0) / g.h) * g.H, ang = -walk.yaw, half = (camera.fov * camera.aspect * Math.PI / 180) / 2 * 0.62, R = 34;
+  c.fillStyle = 'rgba(255,200,80,.38)'; c.beginPath(); c.moveTo(px, py); c.arc(px, py, R, ang - Math.min(half, 1.2), ang + Math.min(half, 1.2)); c.closePath(); c.fill();
+  c.strokeStyle = 'rgba(255,200,80,.95)'; c.lineWidth = 1.2; c.stroke();
+  c.fillStyle = '#fff'; c.strokeStyle = '#ff7a1a'; c.lineWidth = 2.5; c.beginPath(); c.arc(px, py, 4.5, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.fillStyle = 'rgba(255,255,255,.9)'; c.font = '700 10px sans-serif'; c.fillText('N', g.W - 12, 12);
+  $('mm-info').textContent = `${walk.x.toFixed(0)}, ${walk.y.toFixed(0)} ${unit} · facing ${(((90 - walk.yaw * 180 / Math.PI) % 360 + 360) % 360).toFixed(0)}° · eye ${(walk.z + eyeHeight() - groundZ).toFixed(1)} ${unit} above the lowest point`;
+  mmDirty = false;
+}
+function mmPoint(e) {
+  const g = mmGeometry(), r = mm.getBoundingClientRect();
+  return { x: g.S.x0 + ((e.clientX - r.left) / r.width) * g.w, y: g.S.y0 + (1 - (e.clientY - r.top) / r.height) * g.h };
+}
+let mmDrag = false;
+mm.addEventListener('pointerdown', (e) => { if (!walk.on) return; mmDrag = true; mm.setPointerCapture(e.pointerId); const p = mmPoint(e); setObserver(p.x, p.y); });
+mm.addEventListener('pointermove', (e) => { if (mmDrag && walk.on) { const p = mmPoint(e); setObserver(p.x, p.y); } });
+mm.addEventListener('pointerup', () => { mmDrag = false; });
+$('v-walk').onclick = armWalk;
+$('s-eye').addEventListener('input', () => { if (walk.on) applyWalkCamera(); });
+window.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.target.tagName === 'SELECT') return;
+  const k = e.key.toLowerCase();
+  if (k === 'v') { armWalk(); e.stopImmediatePropagation(); return; }
+  if (!walk.on) { if (k === 'escape' && walk.armed) { exitWalk(); e.stopImmediatePropagation(); } return; }
+  if (k === 'escape') { exitWalk(); e.stopImmediatePropagation(); return; }
+  if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) { held.add(k); e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+window.addEventListener('keyup', (e) => { held.delete(e.key.toLowerCase()); });
+window.addEventListener('blur', () => held.clear());
+let lastNow = 0;
+
 // ---------------------------------------------------------------- build the page
 document.title = `${meta.title} · aerosfm viewer`;
 $('scene-title').textContent = meta.title;
@@ -610,12 +852,15 @@ setTimeout(() => hint(null), 9000);
 $('loading').style.opacity = 0; setTimeout(() => ($('loading').style.display = 'none'), 450);
 
 function frame(now) {
+  const dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0; lastNow = now;
   stepTween(now);
-  const moved = controls.update();
+  walkStep(now, dt);
+  const moved = walk.on ? false : controls.update();
   if (redraw || moved || tween) { renderer.render(scene, camera); redraw = false; }
   placeMeasureLabel();
+  if (mmDirty) drawMinimap();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 // Handles for automated checks
-window.__viewer = { mesh: () => ({ ...meshInfo, visible: !!mesh && mesh.visible }), select, view, setMeasure, cams: () => cams, scene, camera, renderer, setTheme, showPoint, state: () => ({ selected, measuring, measurePts: measurePts.length }) };
+window.__viewer = { walk, setObserver, exitWalk, armWalk, groundAt, rayHit, glideTo, mesh: () => ({ ...meshInfo, visible: !!mesh && mesh.visible }), select, view, setMeasure, cams: () => cams, scene, camera, renderer, setTheme, showPoint, state: () => ({ selected, measuring, measurePts: measurePts.length }) };

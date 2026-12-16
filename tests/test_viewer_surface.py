@@ -122,6 +122,61 @@ def test_browser_builds_the_mesh(reconstruction, scene, tmp_path):
     assert errors == []
 
 
+def test_browser_walk_mode_and_minimap(reconstruction, scene, tmp_path):
+    """Place an observer on the surface, glide to another spot, look around, and leave again."""
+    import shutil
+
+    sync_api = pytest.importorskip("playwright.sync_api")
+    chrome = shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
+    if not chrome:
+        pytest.skip("no Chrome or Chromium installed")
+    from aerosfm.viewer import export
+
+    _, _, work = reconstruction
+    pts, cols, _ = _scene(n=100_000)
+    dense = tmp_path / "dense.ply"
+    products.write_ply(dense, pts, cols)
+    out = export.write_viewer(tmp_path / "v.html", work / "sparse", dense_ply=dense)
+    errors = []
+    with sync_api.sync_playwright() as p:
+        b = p.chromium.launch(executable_path=chrome, args=[
+            "--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        page = b.new_page(viewport={"width": 1000, "height": 700})
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(out.as_uri())
+        page.wait_for_function("window.__viewer !== undefined", timeout=20000)
+        info = page.evaluate("window.__viewer.mesh()")
+        assert info["triangles"] > 1000
+        page.wait_for_function("document.getElementById('loading').style.display === 'none'", timeout=10000)
+        page.keyboard.press("v")                                    # armed: the next click places the observer
+        assert page.evaluate("window.__viewer.walk.armed")
+        # screen position of a point known to lie on the surface (the scene centre need not)
+        sx, sy = page.evaluate("""(() => { const v = window.__viewer, c = v.camera, V = c.position.constructor;
+            const p = new V(0, 0, v.groundAt(0, 0)).project(c); return [(p.x * 0.5 + 0.5) * innerWidth, (1 - (p.y * 0.5 + 0.5)) * innerHeight]; })()""")
+        page.mouse.click(sx, sy)
+        page.wait_for_function("window.__viewer.walk.on", timeout=5000)
+        assert page.evaluate("!document.getElementById('minimap').hidden")
+        w0 = page.evaluate("({x: window.__viewer.walk.x, y: window.__viewer.walk.y})")
+        ground = page.evaluate("window.__viewer.groundAt(window.__viewer.walk.x, window.__viewer.walk.y)")
+        cam_z = page.evaluate("window.__viewer.camera.position.z")
+        assert cam_z == pytest.approx(ground + float(page.input_value("#s-eye")), abs=1e-3)   # eye above the surface
+        # double click glide to a point 6 units away and arrive there, facing the direction of travel
+        page.evaluate("window.__viewer.glideTo(window.__viewer.walk.x + 6, window.__viewer.walk.y)")
+        page.wait_for_function("window.__viewer.walk.glide === null", timeout=8000)
+        w1 = page.evaluate("({x: window.__viewer.walk.x, y: window.__viewer.walk.y, yaw: window.__viewer.walk.yaw})")
+        assert w1["x"] - w0["x"] == pytest.approx(6, abs=1e-6) and abs(w1["yaw"]) < 1e-6
+        # keyboard movement and the minimap jump
+        page.keyboard.down("w"); page.wait_for_timeout(400); page.keyboard.up("w")
+        assert page.evaluate("window.__viewer.walk.x") > w1["x"]
+        page.evaluate("window.__viewer.setObserver(window.__viewer.walk.x - 3, window.__viewer.walk.y, 1.0)")
+        assert page.evaluate("window.__viewer.walk.yaw") == pytest.approx(1.0)
+        assert page.evaluate("window.__viewer.setObserver(1e9, 1e9, 0)") is False        # off the surface is refused
+        page.keyboard.press("Escape")
+        assert page.evaluate("!window.__viewer.walk.on") and page.evaluate("document.getElementById('minimap').hidden")
+        b.close()
+    assert errors == []
+
+
 def _city(seed=1, n=900_000):
     """Flat ground, a rotated 24 x 14 m grey building (7 m), a round grey tank (r 5 m, 6 m),
     a green tree (r 5 m, 8 m), noise on everything."""

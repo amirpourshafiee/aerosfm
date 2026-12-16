@@ -34,6 +34,15 @@ What you can do in it:
   grid, so overhangs and tree crowns count as solid, ground that every photo's test calls hidden
   falls back to the untested blend (noisy roofs), there is no full colour balancing, and the
   border outside the survey stays empty. `--no-ortho` skips it, `--ortho-size PX` sets the texture size (3072 default).
+- **Walk (first person view)**: press V or the Walk button, then click the surface to stand an
+  observer there; it faces the way the bird view was looking. Drag to look around, **double click
+  the ground** (a ring shows where) to glide there and turn towards it, W A S D or the arrow keys
+  to move (Shift is faster), the wheel zooms, Esc leaves. The eye sits at an adjustable height
+  above the surface grid (default 1.7 m, slider in the View section). A **minimap** at the bottom
+  right shows the orthophoto, the observer and its field of view; click or drag on it to jump.
+  Limits: the surface is a height map from above, so walls are stretched slopes and the view
+  from the ground is rough (nothing under roofs or trees, no facade detail); it is a way to
+  get a feel for the scene, not a street view capture.
 - **Layers**: dense cloud, **sparse SIFT points** (the 3D points triangulated from SIFT
   matches, with an option to colour them by height, reprojection error, or number of
   images that see each one), cameras, flight path, ground grid.
