@@ -754,6 +754,15 @@ image (SIFT uses up to 8192), CPU only. One run each.
 
 ### One command from a folder of photos
 
+Setup once (Python 3.10 or newer, and a C compiler: on a Mac run `xcode-select --install`, and
+`brew install gcc` for the faster multi thread build):
+
+```
+git clone https://github.com/amirpourshafiee/aerosfm && cd aerosfm
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e .
+```
+
 ```
 aerosfm-run photos/                    # poses, dense surface, orthophoto, then opens the viewer
 aerosfm-run photos/ --quick            # sparse model only (faster SIFT), a few minutes
