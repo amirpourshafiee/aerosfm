@@ -6,9 +6,21 @@ that favour views that look straight down at the surface, so roofs stay put and 
 unlike a plain top view of coloured points. Heights come from the same grid the viewer meshes,
 so the texture and mesh line up exactly.
 
-Limits: there is no occlusion test, so the ground right behind a tall building may pick up a
-little roof colour from steep views; strong nadir weighting keeps this small. Each photo gets one
-brightness gain per channel to reduce seams, which is not a full colour balance."""
+Occlusion: for every photo the surface cells are splatted into a coarse depth buffer (nearest
+camera depth per cell). A ground position whose depth is clearly behind that buffer is hidden from
+that photo and gets weight zero, so the ground beside a building no longer takes roof or wall
+colour from a steep view that actually sees the roof edge in front of it.
+
+Holes: cells the dense cloud left empty, if the survey encloses them (holes up to about
+`hole_reach` metres across), get the height of the nearest measured cell and are textured from the
+photos like any other cell. What no photo sees (hidden from every view) is inpainted from its
+coloured neighbours. Only the border outside the survey keeps the surface's own colours or stays
+black.
+
+Limits: the visibility test uses the height grid, so overhangs and tree crowns are handled as
+solid surfaces; the depth tolerance (`occlusion_tol`) trades a few wrongly kept pixels at roof
+edges against wrongly dropped ones on steep slopes. Each photo gets one brightness gain per
+channel to reduce seams, which is not a full colour balance."""
 import cv2
 import numpy as np
 
@@ -53,7 +65,50 @@ def _bilinear(grid, gx, gy):
             + grid[y0 + 1, x0] * (1 - fx) * fy + grid[y0 + 1, x0 + 1] * fx * fy)
 
 
-def build_orthophoto(rec, field, centre, images_dir, max_side=3072, power=6.0, log=None):
+def _visible(depth, u, v, o_depth, o_u, o_v, shape, zscale=0.25, tol=(0.6, 0.01)):
+    """True where a query point is not hidden behind the nearest occluder seen from the same camera.
+    `depth, u, v` are the query points' camera z and pixel position, `o_*` the same for the points
+    that may hide others (measured surface cells plus extra points along steep walls) and `shape`
+    the photo's (h, w)."""
+    zh, zw = max(int(shape[0] * zscale), 2), max(int(shape[1] * zscale), 2)
+
+    def cell(a, n):
+        return np.clip((np.nan_to_num(a) * zscale).astype(np.int32), 0, n - 1)
+
+    buf = np.full((zh, zw), 1e9, np.float32)
+    if len(o_depth):
+        order = np.argsort(-o_depth, kind="stable")                # far first, the nearest write wins
+        buf[cell(o_v, zh)[order], cell(o_u, zw)[order]] = o_depth[order]
+        buf = cv2.erode(buf, np.ones((3, 3), np.uint8))           # close the gaps between splats
+    return depth <= buf[cell(v, zh), cell(u, zw)] + tol[0] + tol[1] * depth
+
+
+def _wall_points(Z, inside, px, step=0.25, max_steps=96):
+    """Extra occluder points along steep steps between neighbouring raster cells (building walls
+    and cliffs), which a height grid stores as a jump and a depth buffer would see through.
+    Returns rows, cols, x offset, y offset (in cells) and heights for the interpolated points."""
+    out = []
+    for dy, dx in ((0, 1), (1, 0)):
+        a = Z[:Z.shape[0] - dy, :Z.shape[1] - dx]
+        b = Z[dy:, dx:]
+        both = inside[:Z.shape[0] - dy, :Z.shape[1] - dx] & inside[dy:, dx:]
+        dz = b - a
+        rr, cc = np.nonzero(both & (np.abs(dz) > max(2 * px, step)))
+        if not len(rr):
+            continue
+        d = dz[rr, cc]
+        k = np.minimum(np.ceil(np.abs(d) / step).astype(np.int64), max_steps)
+        rep = np.repeat(np.arange(len(rr)), k)
+        f = (np.arange(k.sum()) - np.repeat(np.cumsum(k) - k, k) + 0.5) / np.repeat(k, k)
+        out.append((rr[rep], cc[rep], f * dx, f * dy, a[rr, cc][rep] + f * d[rep]))
+    if not out:
+        z = np.zeros(0)
+        return z.astype(np.int64), z.astype(np.int64), z.astype(np.float32), z.astype(np.float32), z.astype(np.float32)
+    return tuple(np.concatenate([o[i] for o in out]) for i in range(5))
+
+
+def build_orthophoto(rec, field, centre, images_dir, max_side=3072, power=6.0, log=None,
+                     occlusion=True, hole_reach=15.0, occlusion_tol=(0.6, 0.01)):
     """Returns (bgr uint8 raster, geo dict) or None. `field` is the surface grid in coordinates
     relative to `centre` (the viewer's scene centre); the raster is north up."""
     import pathlib
@@ -74,8 +129,26 @@ def build_orthophoto(rec, field, centre, images_dir, max_side=3072, power=6.0, l
     cx_, cy_ = (X - field["x0"]) / cell - 0.5, (Y - field["y0"]) / cell - 0.5
     zfill = np.where(valid, z, np.nan)
     near = np.nan_to_num(zfill, nan=float(np.nanmedian(z)))
+    # empty cells within `hole_reach` of a measured one get that neighbour's height, so photos can
+    # texture them; the cells further out (the outside of the survey) stay empty
+    reach_cells = np.zeros_like(valid)
+    if hole_reach > 0 and not valid.all():
+        from scipy import ndimage
+
+        dist, (iy, ix) = ndimage.distance_transform_edt(~valid, return_indices=True)
+        # only holes the survey encloses: a morphological closing leaves the outer border alone
+        rad = max(int(np.ceil(hole_reach / cell)), 1)
+        yy, xx = np.mgrid[-rad:rad + 1, -rad:rad + 1]
+        disk = yy * yy + xx * xx <= rad * rad
+        padded = np.pad(valid, rad)
+        closed = ndimage.binary_closing(padded, structure=disk)[rad:-rad, rad:-rad]
+        reach_cells = closed & ~valid
+        near = np.where(reach_cells, z[iy, ix], near)
+    usable = valid | reach_cells
     Z = _bilinear(near.astype(np.float32), cx_.astype(np.float32), cy_.astype(np.float32))
-    inside = valid[np.clip(np.round(cy_).astype(int), 0, ny - 1), np.clip(np.round(cx_).astype(int), 0, nx - 1)]
+    ci, cj = np.clip(np.round(cy_).astype(int), 0, ny - 1), np.clip(np.round(cx_).astype(int), 0, nx - 1)
+    inside = valid[ci, cj]                                       # measured by the dense cloud
+    reach = usable[ci, cj]                                       # measured or a hole worth filling
     # unit surface normal for the view weight
     gzy, gzx = np.gradient(near.astype(np.float32), cell)
     nxg = _bilinear(-gzx, cx_.astype(np.float32), cy_.astype(np.float32))
@@ -84,8 +157,17 @@ def build_orthophoto(rec, field, centre, images_dir, max_side=3072, power=6.0, l
     nxg, nyg, nzg = nxg / nrm, nyg / nrm, 1.0 / nrm
     world = np.stack([X + centre[0], Y + centre[1], Z + centre[2]], -1).astype(np.float64)
 
+    if occlusion:
+        wr, wc, wdx, wdy, wz = _wall_points(Z, inside, px)
+        wall_xyz = np.stack([X[wr, wc] + wdx * px + centre[0], Y[wr, wc] - wdy * px + centre[1],
+                             wz + centre[2]], 1).astype(np.float64)
+
     acc = np.zeros((H, W, 3), np.float32)
     wsum = np.zeros((H, W), np.float32)
+    # the same blend without the visibility test: a fallback for ground that every photo's test
+    # calls hidden, which on noisy roofs is usually the test being wrong rather than the roof hidden
+    acc_any = np.zeros((H, W, 3), np.float32) if occlusion else None
+    wsum_any = np.zeros((H, W), np.float32) if occlusion else None
     ims = sorted(rec.images.values(), key=lambda i: i.name)
     # one brightness gain per photo: bring every photo's mean colour to the common mean
     means = {}
@@ -152,8 +234,20 @@ def build_orthophoto(rec, field, centre, images_dir, max_side=3072, power=6.0, l
         edge = np.minimum.reduce([u, v, img.shape[1] - 1 - u, img.shape[0] - 1 - v])
         feather = np.clip(edge / (0.08 * min(img.shape[:2])), 0, 1)
         w = (ndv * nadir ** 2) ** (power / 2) * feather
-        w = np.where(good & inside[sl].ravel(), w, 0).astype(np.float32)
-        if w.max() <= 0:
+        seen = good & reach[sl].ravel()
+        w_any = np.where(seen, w, 0).astype(np.float32)
+        if occlusion:
+            ins = inside[sl].ravel() & good
+            wsel = (wr >= r0) & (wr < r1) & (wc >= c0) & (wc < c1)
+            wpc = (R @ wall_xyz[wsel].T).T + t
+            wu, wv = _project(cam, wpc)
+            o_d = np.concatenate([pc[ins, 2], wpc[:, 2]])
+            o_u = np.concatenate([u[ins], wu * sx])
+            o_v = np.concatenate([v[ins], wv * sy])
+            okw = np.isfinite(o_u) & np.isfinite(o_v) & (o_d > 0)
+            seen &= _visible(pc[:, 2], u, v, o_d[okw], o_u[okw], o_v[okw], img.shape[:2], tol=occlusion_tol)
+        w = np.where(seen, w, 0).astype(np.float32)
+        if w_any.max() <= 0:
             continue
         mapx = np.where(good, u, 0).reshape(r1 - r0, c1 - c0).astype(np.float32)
         mapy = np.where(good, v, 0).reshape(r1 - r0, c1 - c0).astype(np.float32)
@@ -162,20 +256,36 @@ def build_orthophoto(rec, field, centre, images_dir, max_side=3072, power=6.0, l
         w2 = w.reshape(r1 - r0, c1 - c0)
         acc[sl] += col * gain * w2[..., None]
         wsum[sl] += w2
+        if occlusion:
+            w3 = w_any.reshape(r1 - r0, c1 - c0)
+            acc_any[sl] += col * gain * w3[..., None]
+            wsum_any[sl] += w3
         used += 1
         if log:
             log(f"[ortho] {used} photos used")
+    if occlusion:
+        lost = (wsum <= 1e-9) & (wsum_any > 1e-9)
+        acc[lost], wsum[lost] = acc_any[lost], wsum_any[lost]
+        del acc_any, wsum_any
     cover = wsum > 1e-9
     out = np.zeros((H, W, 3), np.uint8)
     out[cover] = np.clip(acc[cover] / wsum[cover, None], 0, 255).astype(np.uint8)
-    # holes and the border: the surface's own colours, so there are no black patches
+    # what no photo sees but lies inside the survey: inpaint from the coloured neighbours
+    gap = reach & ~cover
+    if gap.any() and cover.any():
+        k = 2 if max(H, W) > 1200 else 1
+        small = cv2.resize(out, (W // k, H // k), interpolation=cv2.INTER_AREA) if k > 1 else out
+        msk = cv2.resize(gap.astype(np.uint8), (W // k, H // k), interpolation=cv2.INTER_NEAREST) if k > 1 else gap.astype(np.uint8)
+        fixed = cv2.inpaint(small, msk, 4, cv2.INPAINT_TELEA)
+        if k > 1:
+            fixed = cv2.resize(fixed, (W, H), interpolation=cv2.INTER_LINEAR)
+        out[gap] = fixed[gap]
+    # the border outside the survey: the surface's own colours (black where the grid is empty)
     rgb = cv2.resize(field["rgb"][..., ::-1], None, fx=cell / px, fy=cell / px, interpolation=cv2.INTER_LINEAR)
     fy0 = int(round((ymax - (field["y0"] + ny * cell)) / px))
     base = np.zeros((H, W, 3), np.uint8)
-    yy0, xx0 = max(-fy0, 0), 0
     ox = int(round((field["x0"] - xmin) / px))
-    # place the resized colour grid (south up in the grid, flip to north up)
-    flipped = rgb[::-1]
+    flipped = rgb[::-1]                                          # grid is south up, the raster north up
     h2, w2_ = flipped.shape[:2]
     top = fy0
     sy0, sx0 = max(-top, 0), max(-ox, 0)
@@ -183,7 +293,8 @@ def build_orthophoto(rec, field, centre, images_dir, max_side=3072, power=6.0, l
     hh, ww = min(h2 - sy0, H - dy0), min(w2_ - sx0, W - dx0)
     if hh > 0 and ww > 0:
         base[dy0:dy0 + hh, dx0:dx0 + ww] = flipped[sy0:sy0 + hh, sx0:sx0 + ww]
-    out[~cover] = base[~cover]
+    rest = ~cover & ~gap
+    out[rest] = base[rest]
     geo = {"width": W, "height": H, "xmin": float(xmin), "ymax": float(ymax), "px": float(px),
-           "photos": used, "covered": float(cover.mean())}
+           "photos": used, "covered": float((cover | gap).mean())}
     return out, geo

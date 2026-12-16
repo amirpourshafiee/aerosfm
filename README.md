@@ -81,7 +81,7 @@ All tables, tests that did not help (learned features, ORB, depth prior, subpixe
   2 percent without a warning. See `--camera`.
 - Dense stereo runs on the CPU. Bright, textureless roofs come out with holes.
 - The surface is a height map (no walls or overhangs), the shape prior is a heuristic, and the
-  orthophoto has no occlusion test.
+  orthophoto's occlusion test works on the height grid (overhangs count as solid).
 - Tested on 80 image subsets of three-plus flights from one drone and camera. Nothing has been
   tried on thousands of images, and the viewer only in headless Chrome.
 

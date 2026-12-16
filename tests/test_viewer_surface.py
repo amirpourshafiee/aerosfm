@@ -191,3 +191,73 @@ def test_orthophoto_matches_a_known_ground(reconstruction, scene, tmp_path):
     img, geo = f
     assert geo["photos"] >= 6 and geo["covered"] > 0.3
     assert img.shape == (geo["height"], geo["width"], 3) and img.max() > 20
+
+
+def _look_at_camera(eye, target, f=800.0, size=(1000, 1000)):
+    """Pinhole camera (world to camera rotation R and translation t, pixel projection) looking at target."""
+    eye, target = np.asarray(eye, float), np.asarray(target, float)
+    zc = (target - eye) / np.linalg.norm(target - eye)
+    xc = np.cross(zc, [0, 0, 1.0]); xc /= np.linalg.norm(xc)
+    yc = np.cross(zc, xc)
+    R = np.stack([xc, yc, zc])
+    t = -R @ eye
+
+    def project(P):
+        pc = P @ R.T + t
+        return pc[:, 2], f * pc[:, 0] / pc[:, 2] + size[0] / 2, f * pc[:, 1] / pc[:, 2] + size[1] / 2
+
+    return project
+
+
+def test_occlusion_hides_the_ground_behind_a_tall_box():
+    from aerosfm.viewer.orthophoto import _visible, _wall_points
+
+    xs, ys = np.meshgrid(np.arange(-40, 40.01, 0.25), np.arange(-40, 40.01, 0.25))
+    z = np.zeros_like(xs)
+    box = (np.abs(xs) <= 5) & (np.abs(ys) <= 5)
+    z[box] = 12.0
+    P = np.stack([xs.ravel(), ys.ravel(), z.ravel()], 1)
+    project = _look_at_camera([45, 0, 60], [0, 0, 0])               # oblique view from the east
+    d, u, v = project(P)
+    wr, wc, wdx, wdy, wz = _wall_points(z, np.ones(z.shape, bool), 0.25)
+    assert len(wr) > 100                                            # the box walls became points
+    W = np.stack([xs[wr, wc] + wdx * 0.25, ys[wr, wc] - wdy * 0.25, wz], 1)
+    wd, wu, wv = project(W)
+    kw = dict(shape=(1000, 1000))
+    vis = _visible(d, u, v, np.r_[d, wd], np.r_[u, wu], np.r_[v, wv], **kw).reshape(xs.shape)
+    shadow = (xs < -6) & (xs > -13) & (np.abs(ys) < 3)              # ground right behind the box
+    assert not vis[shadow].any(), "ground hidden behind the box must not be visible"
+    assert vis[(xs > 8) & (xs < 30) & (np.abs(ys) < 3)].all()        # ground in front of the box
+    assert vis[box].all()                                           # the roof itself
+    in_view = ((u >= 0) & (u < 1000) & (v >= 0) & (v < 1000)).reshape(xs.shape)
+    assert vis[(np.abs(ys) > 15) & (xs < 0) & in_view].all()        # ground off to the side
+
+
+def test_orthophoto_fills_enclosed_holes_from_the_photos(reconstruction, scene):
+    import pycolmap
+
+    from aerosfm.viewer.orthophoto import build_orthophoto
+
+    _, _, work = reconstruction
+    rec = pycolmap.Reconstruction(str(work / "sparse"))
+    P = np.array([rec.points3D[i].xyz for i in rec.points3D])
+    centre = np.median(P, 0)
+    rng = np.random.default_rng(1)
+    lo, hi = np.percentile(P, 2, 0) - centre, np.percentile(P, 98, 0) - centre
+    xs, ys = rng.uniform(lo[0], hi[0], 150_000), rng.uniform(lo[1], hi[1], 150_000)
+    mx, my = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2
+    half = 0.08 * (hi[0] - lo[0])
+    keep = ~((np.abs(xs - mx) < half) & (np.abs(ys - my) < half))   # a square hole in the middle
+    pts = np.c_[xs[keep], ys[keep], np.zeros(keep.sum())]
+    field = build_heightfield(pts, np.full((len(pts), 3), 128, np.uint8), shapes=False)
+    reach = 4 * half
+    filled = build_orthophoto(rec, field, centre, scene["dir"], max_side=400, hole_reach=reach)
+    plain = build_orthophoto(rec, field, centre, scene["dir"], max_side=400, hole_reach=0.0, occlusion=False)
+    assert filled is not None and plain is not None
+    img, geo = filled
+    c0 = int(geo["width"] * (mx - (geo["xmin"])) / (geo["width"] * geo["px"]))
+    r0 = int((geo["ymax"] - my) / geo["px"])
+    hw = int(half / geo["px"] * 0.6)
+    hole = img[r0 - hw:r0 + hw, c0 - hw:c0 + hw]
+    assert hole.size and hole.mean() > 20, "the hole must not be left black"
+    assert geo["covered"] > plain[1]["covered"], "the hole counts as covered once it is filled"

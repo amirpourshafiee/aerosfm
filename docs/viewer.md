@@ -27,9 +27,13 @@ What you can do in it:
 - **Orthophoto and map view**: the surface is textured with an orthophoto built from your
   photos (each ground point is looked up in the photos that see it, weighted towards views that
   look straight down, one brightness gain per photo). Press N or the Map button for a north up,
-  almost orthographic top view like a web map. Limits: no occlusion test (a little roof colour
-  can leak onto ground behind tall buildings), no full colour balancing, and holes in the dense
-  cloud stay empty. `--no-ortho` skips it, `--ortho-size PX` sets the texture size (3072 default).
+  almost orthographic top view like a web map. Each photo is depth tested against the surface
+  (a coarse depth buffer including building walls), so ground behind a building no longer takes
+  roof colour from steep views; holes the survey encloses (up to about 15 m across) are textured
+  from the photos, and ground no photo sees is inpainted. Limits: the test works on the height
+  grid, so overhangs and tree crowns count as solid, ground that every photo's test calls hidden
+  falls back to the untested blend (noisy roofs), there is no full colour balancing, and the
+  border outside the survey stays empty. `--no-ortho` skips it, `--ortho-size PX` sets the texture size (3072 default).
 - **Layers**: dense cloud, **sparse SIFT points** (the 3D points triangulated from SIFT
   matches, with an option to colour them by height, reprojection error, or number of
   images that see each one), cameras, flight path, ground grid.
