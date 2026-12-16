@@ -6,7 +6,7 @@ warning threshold, see focal_check) adds its calibration to a small JSON store,
 keyed by camera identity and image size. A later flight with the same camera
 that triggers the weak focal warning is solved again with that calibration held
 fixed. On the UAVScenes town flights this took the depth error against the laser
-from 1.8 to about 0.2 percent (README, "Reuse a camera calibration").
+from 1.8 to about 0.2 percent (docs/results.md, "Reuse a camera calibration").
 
 The camera identity comes from EXIF (make, model, body serial number). Photos
 without EXIF (extracted video frames, the UAVScenes images) need an explicit

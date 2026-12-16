@@ -75,7 +75,7 @@ def build_parser():
     ap.add_argument("--fast-sift", action="store_true",
                     help="skip SIFT's doubled first image: feature extraction about 3.5 times "
                     "faster, 1.2 to 2.4 times faster overall; reference pose scores change "
-                    "by +0.8 to -0.7 AUC@5 (see README)")
+                    "by +0.8 to -0.7 AUC@5 (see docs/results.md)")
     ap.add_argument("--hfov", type=float,
                     help="horizontal field of view in degrees, if known (from the drone's "
                          "specification); essential for straight down flights")

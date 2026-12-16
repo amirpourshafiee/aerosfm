@@ -5,7 +5,7 @@ Date: 2026-12-15. Status: working research prototype, private repository.
 SfM means structure from motion, MVS multi-view stereo, BA bundle adjustment, GPS Global
 Positioning System, AUC area under the curve, ATE absolute trajectory error, LiDAR here
 means the laser scanner on the drone. Detailed numbers and caveats are in
-[README.md](README.md); design decisions are in [DESIGN.md](DESIGN.md).
+[README.md](../README.md); design decisions are in [design.md](design.md).
 
 ## 1. What this is
 
@@ -80,7 +80,7 @@ percent, matching 18, verification 3, mapping 30, final BA refinement 13.
 ## 5. How the claims were checked
 
 - Accept or reject rules were written down before each experiment (kept outside the repo in
-  scratch notes; the rules are quoted in the README sections).
+  scratch notes; the rules are quoted in results.md).
 - Pose scores come with a laser-scanner check (same pair, turned pair, depth ratio) so a
   score change that the laser disagrees with is flagged.
 - Test suite: 164 fast tests (`pytest -m "not slow"`, about 3.5 minutes); the full suite of
@@ -117,6 +117,6 @@ percent, matching 18, verification 3, mapping 30, final BA refinement 13.
 
 ## 8. Reproducing
 
-See the README quick start. To try the viewer on your own photos: `aerosfm-run photos/`
+See [usage.md](usage.md) and [benchmarks.md](benchmarks.md). To try the viewer on your own photos: `aerosfm-run photos/`
 (`--quick` for sparse only). Data is not in the repository (UAVScenes must be downloaded
 separately). The benchmark runner is `benchmarks/run_benchmark.py` with named ablations.

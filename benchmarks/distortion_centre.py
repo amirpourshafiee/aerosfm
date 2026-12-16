@@ -15,7 +15,7 @@ locked it reproduces COLMAP's own adjustment (same focal length and laser depth
 ratio). Levenberg Marquardt with the points eliminated (Schur complement), soft
 L1 loss on pixel errors (scale 1 px, as COLMAP) and quadratic GPS priors.
 
-Result on the test flights (see the README): the freed distortion centre lands
+Result on the test flights (see docs/results.md): the freed distortion centre lands
 12 to 43 px from the optical centre, differently on every flight, and does not
 fix the focal length. The hypothesis is rejected.
 """

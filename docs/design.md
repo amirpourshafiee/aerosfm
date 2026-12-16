@@ -91,7 +91,7 @@ which change height just as little but fly over hills, are not. It follows the o
 centre, which the flight also fixes loosely and which comes out about 4 px from
 where the stronger flights put it. Holding the centre at a stronger flight's
 value, or holding the camera positions tightly to RTK GPS, gives the right depth.
-The pipeline now measures this weakness and warns (see the README).
+The pipeline now measures this weakness and warns (see [results.md](results.md)).
 
 Separately, a third of the reprojection error is a radial wiggle that the
 two term lens model cannot follow. Modelling it lowers the error by about a
