@@ -24,6 +24,10 @@ SfM below means structure from motion, GPS means Global Positioning System.
   from a hilly flight fixes them ([below](#reuse-a-camera-calibration)).
 - **Do not read too much into small score differences.** The reference poses
   share some of the same weaknesses ([below](#check-against-the-laser-scanner)).
+- **Folder in, 3D out.** `aerosfm-run photos/` goes from a folder of photos to a single
+  page viewer with a surface mesh, an orthophoto texture and a north up map view
+  ([below](#one-command-from-a-folder-of-photos)). The viewer and orthophoto work was checked
+  by eye and with synthetic tests on one flight (AMtown01), not benchmarked.
 - This is **not** a claim against large GPU (graphics processing unit) models
   such as LoopMap, GluMap or VidMap. See [DESIGN.md](DESIGN.md).
 
@@ -945,7 +949,10 @@ pip install -e ".[depth]"         # optional Depth Anything V2 depth prior
 pip install -e ".[bench]"         # benchmark download
 ```
 
-A C compiler (`gcc` with OpenMP) is needed. The C parts compile on first use.
+A C compiler is needed; the C parts compile on first use. GCC with OpenMP is best (on a Mac,
+`brew install gcc`); without it the build falls back to one thread and the dense stage is
+slower. On a Mac, `xcode-select --install` gives a compiler. The Mac fallback was written
+without a Mac to test on, so report any build failure.
 
 ## Use
 
@@ -1051,6 +1058,9 @@ assert cx == pytest.approx(true_cx, abs=5)     # pixels
 - On a single straight down flight the focal length can be off by about 2 percent,
   and heights with it, without a warning. See `--camera`.
 - Dense stereo runs on the CPU. Bright, textureless roofs come out with holes.
+- The surface mesh is a height map (no walls, no overhangs), the shape prior is a heuristic,
+  and the orthophoto has no occlusion test or full colour balancing. All three were tried on
+  one flight.
 - Tested on 80 image subsets. Nothing here has been tried on thousands of images.
 
 ## Licenses

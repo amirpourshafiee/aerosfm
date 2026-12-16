@@ -1,6 +1,6 @@
 # aerosfm project report
 
-Date: 2026-12-14. Status: working research prototype, private repository.
+Date: 2026-12-15. Status: working research prototype, private repository.
 
 SfM means structure from motion, MVS multi-view stereo, BA bundle adjustment, GPS Global
 Positioning System, AUC area under the curve, ATE absolute trajectory error, LiDAR here
@@ -38,8 +38,27 @@ benchmarked on nine UAVScenes flights (80 photos each, 2 CPU cores, no GPU).
 3. Improvements: subpixel refinement (option), shadow cues (option), monocular depth prior
    (no gain), IMU priors, focal diagnostics, clock-offset check, calibration store.
 4. Benchmarks against stock and tuned COLMAP, laser-scanner checks, run-to-run noise study.
-5. This final stretch (speed): coarse-to-fine matching, a 5x faster C matcher, SIFT profile
-   and `--fast-sift`, fewer global BA runs in mapping, and tests of alternative features.
+5. Speed: coarse-to-fine matching, a 5x faster C matcher, SIFT profile and `--fast-sift`,
+   fewer global BA runs in mapping, and tests of alternative features.
+6. Viewer and usability (last stretch):
+   - A single file 3D viewer (three.js) with sparse SIFT points, per image keypoints, camera
+     frustums, measuring and colour modes.
+   - A height map surface mesh from the dense cloud: median per cell, spike removal, hole
+     filling, edge preserving smoothing.
+   - An aerial shape prior: tall non green objects are snapped to rectangles, circles or
+     simple polygons with planar tops. Every change is gated by an overlap and planarity test.
+   - An orthophoto texture projected from the registered photos, and a north up map view.
+   - `aerosfm-run photos/`: one command from a folder (or video) to the open viewer.
+   - A C build that falls back to one thread and names the fix when OpenMP is missing (it
+     failed on macOS before).
+
+### Viewer results (summary)
+
+Checked on AMtown01 only, by eye in headless Chrome with software rendering, plus automated
+synthetic and browser tests. On that flight the shape prior found 69 tall non green objects:
+10 rectangles, 43 polygons, 22 flat tops, 16 left alone. The orthophoto is 0.15 m per pixel
+from all 80 photos. No accuracy claim is made for the surface or the orthophoto against the
+laser scanner; they were not measured against it.
 
 ## 4. Results of the final speed work
 
@@ -71,6 +90,12 @@ percent, matching 18, verification 3, mapping 30, final BA refinement 13.
 
 - Most speed and accuracy comparisons are one run each; GPS-draw noise is documented.
 - Learned-feature and ORB, AKAZE, KAZE tests used one flight (AMvalley01).
+- The viewer, surface, shape prior and orthophoto were tried on one flight (AMtown01) and not
+  scored against the laser. The shape prior can square off irregular buildings or flatten
+  pitched roofs; `--no-shapes` turns it off. The orthophoto has no occlusion test.
+- The viewer was only run in headless Chrome. Safari, Firefox and phones are untested.
+- `aerosfm-run` was tested in sparse (`--quick`) mode only; the Mac compiler fallback was
+  written without a Mac to test on.
 - Timings vary between sessions (the same job took 564 s and 678 s on different days), so
   quoted speedups were re-timed in the same session where possible.
 - `--fast-sift` and the BA ratio were not tested with the dense stage on all flights.
@@ -84,10 +109,14 @@ percent, matching 18, verification 3, mapping 30, final BA refinement 13.
 2. Re-profile the dense stage now that the matcher is 5x faster.
 3. A fast multithreaded C matcher for ORB, then re-test ORB on more flights as a speed option.
 4. Speed or skip the final BA refinement (13 percent).
-5. Decide before going public: licence file, removing dataset-specific paths, and whether
+5. Snap building outlines to a shared dominant angle (true right angles on L shaped
+   houses) and fit two plane roofs; add an occlusion test to the orthophoto; colour balance
+   photos properly; score the surface against the laser scanner.
+6. Decide before going public: licence file, removing dataset-specific paths, and whether
    to publish the technical report.
 
 ## 8. Reproducing
 
-See the README quick start. Data is not in the repository (UAVScenes must be downloaded
+See the README quick start. To try the viewer on your own photos: `aerosfm-run photos/`
+(`--quick` for sparse only). Data is not in the repository (UAVScenes must be downloaded
 separately). The benchmark runner is `benchmarks/run_benchmark.py` with named ablations.
