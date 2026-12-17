@@ -6,6 +6,10 @@ COLMAP (through pycolmap) with a custom dense stage written in C.
 
 **[Live viewer demo](https://amirpourshafiee.github.io/aerosfm/)** (runs in the browser; press V for first person walk mode).
 
+[![The aerosfm viewer: AMtown01 reconstruction, orthophoto on the surface mesh, cameras and flight path](docs/demo/preview.jpg)](https://amirpourshafiee.github.io/aerosfm/)
+
+[![First person walk mode with the minimap](docs/demo/preview_walk.jpg)](https://amirpourshafiee.github.io/aerosfm/demo/)
+
 SfM means structure from motion, GPS Global Positioning System, MVS multi-view stereo.
 Status: working research prototype.
 
