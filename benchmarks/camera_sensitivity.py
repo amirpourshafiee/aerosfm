@@ -1,10 +1,10 @@
 """How much does the result depend on the lens model and on GPS quality?
 
-    python benchmarks/run_benchmark.py data/AMtown01 --out runs/AMtown01 --methods aerosfm
+    python benchmarks/run_benchmark.py data/AMtown01 --out runs/AMtown01 --methods ziggurat_sfm
     python benchmarks/camera_sensitivity.py data/AMtown01 runs/AMtown01
 
 GPS below means Global Positioning System, RTK means Real Time Kinematic (survey
-grade GPS). The features and matches of the aerosfm run are reused, so only the
+grade GPS). The features and matches of the Ziggurat SFM run are reused, so only the
 camera model and the positions differ between variants. Each model is saved to
 <run>/sensitivity/<variant>/final.
 
@@ -24,7 +24,7 @@ import pycolmap
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-from aerosfm import mapping  # noqa: E402
+from ziggurat_sfm import mapping  # noqa: E402
 from run_benchmark import load_scene, score  # noqa: E402
 
 # name -> (COLMAP camera model, use RTK positions)
@@ -112,9 +112,9 @@ def main():
     ap.add_argument("run", type=pathlib.Path, help="output folder of run_benchmark.py")
     ap.add_argument("--variants", nargs="+", choices=list(VARIANTS), default=list(VARIANTS))
     args = ap.parse_args()
-    base = args.run / "aerosfm" / "database.db"
+    base = args.run / "ziggurat_sfm" / "database.db"
     if not base.exists():
-        sys.exit(f"{base} is missing: run run_benchmark.py with --methods aerosfm first")
+        sys.exit(f"{base} is missing: run run_benchmark.py with --methods ziggurat_sfm first")
     image_dir, _, gt, gps, truth = load_scene(args.data)
     results_path = args.run / "sensitivity" / "results.json"
     results = json.loads(results_path.read_text()) if results_path.exists() else {}

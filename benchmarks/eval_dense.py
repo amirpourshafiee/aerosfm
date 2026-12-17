@@ -1,6 +1,6 @@
 """Compare dense depth with the drone's own LiDAR (Light Detection And Ranging).
 
-    python benchmarks/eval_dense.py data/AMtown01 runs/AMtown01/aerosfm/sparse --out runs/dense
+    python benchmarks/eval_dense.py data/AMtown01 runs/AMtown01/ziggurat_sfm/sparse --out runs/dense
     python benchmarks/eval_dense.py ... --every 8 --prior     # depth prior on/off test
 
 Scanner calibration and camera matrix come from lidar_pose_check.py. Run
@@ -23,8 +23,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from align_laser import read_shift, to_camera  # noqa: E402
 from lidar_pose_check import calibration_for, camera_matrix_for  # noqa: E402
 
-from aerosfm import products  # noqa: E402
-from aerosfm.dense import mvs  # noqa: E402
+from ziggurat_sfm import products  # noqa: E402
+from ziggurat_sfm.dense import mvs  # noqa: E402
 
 def lidar_in_view(X, K_image, cam, view):
     """Project laser points into an undistorted dense view.
@@ -123,7 +123,7 @@ def main():
     report = {"size": args.size, "reference_views": len(ids)}
 
     if args.prior:
-        from aerosfm.dense.prior import DepthPrior
+        from ziggurat_sfm.dense.prior import DepthPrior
 
         for label, prior in (("without_prior", None), ("with_prior", DepthPrior())):
             for iterations in (2, 4):

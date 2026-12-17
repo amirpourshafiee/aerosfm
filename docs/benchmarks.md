@@ -8,12 +8,12 @@ python benchmarks/fetch_data.py AMtown01 HKisland01 AMvalley01 --out data/
 # the six later flights: AMtown02 AMtown03 HKisland02 HKisland03 AMvalley02 AMvalley03
 python benchmarks/run_benchmark.py data/AMtown01 --out runs/AMtown01
 python benchmarks/align_laser.py data/AMtown01      # once per flight, before eval_dense
-python benchmarks/eval_dense.py data/AMtown01 runs/AMtown01/aerosfm/sparse --out runs/dense
+python benchmarks/eval_dense.py data/AMtown01 runs/AMtown01/ziggurat_sfm/sparse --out runs/dense
 # accuracy checks against the laser scanner, after the runs above
 python benchmarks/camera_sensitivity.py data/AMtown01 runs/AMtown01
 python benchmarks/lidar_pose_check.py data/AMtown01 runs/AMtown01
 python benchmarks/multiview_ablation.py data/AMtown01 runs/AMtown01
-python benchmarks/shadow_scale.py data/AMtown01 runs/AMtown01/aerosfm/sparse runs/dense
+python benchmarks/shadow_scale.py data/AMtown01 runs/AMtown01/ziggurat_sfm/sparse runs/dense
 ```
 
 ## What each script does
@@ -21,7 +21,7 @@ python benchmarks/shadow_scale.py data/AMtown01 runs/AMtown01/aerosfm/sparse run
 | Script | Purpose |
 |---|---|
 | `fetch_data.py` | Download deterministic UAVScenes subsets (only the frames needed) |
-| `run_benchmark.py` | Compare aerosfm with stock COLMAP and named ablations against the reference poses |
+| `run_benchmark.py` | Compare Ziggurat SFM with stock COLMAP and named ablations against the reference poses |
 | `align_laser.py` | Line up the laser scans with the photos before judging depth (once per flight) |
 | `eval_dense.py` | Compare dense depth with the drone's laser |
 | `lidar_pose_check.py` | Judge camera poses with the laser instead of reference poses |

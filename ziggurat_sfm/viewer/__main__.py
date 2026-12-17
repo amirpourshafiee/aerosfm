@@ -1,8 +1,8 @@
-"""aerosfm-view: open a reconstruction in an interactive 3D viewer.
+"""ziggurat-sfm-view: open a reconstruction in an interactive 3D viewer.
 
-    aerosfm-view result/                       # a folder written by aerosfm
-    aerosfm-view result/ --images photos/      # also embed the photos
-    aerosfm-view model/sparse --dense dense.ply
+    ziggurat-sfm-view result/                       # a folder written by Ziggurat SFM
+    ziggurat-sfm-view result/ --images photos/      # also embed the photos
+    ziggurat-sfm-view model/sparse --dense dense.ply
 """
 import argparse
 import json
@@ -15,7 +15,7 @@ from .export import write_viewer
 
 def find_inputs(path):
     """Returns (sparse_dir, dense_ply or None, images_dir or None) for a result folder
-    written by aerosfm, or for a COLMAP sparse folder."""
+    written by Ziggurat SFM, or for a COLMAP sparse folder."""
     path = pathlib.Path(path)
     if (path / "points3D.bin").exists() or (path / "points3D.txt").exists():
         return path, None, None
@@ -36,10 +36,10 @@ def find_inputs(path):
 
 
 def build_parser():
-    ap = argparse.ArgumentParser(prog="aerosfm-view", description=__doc__,
+    ap = argparse.ArgumentParser(prog="ziggurat-sfm-view", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("result", type=pathlib.Path,
-                    help="folder written by aerosfm, or a COLMAP sparse model folder")
+                    help="folder written by Ziggurat SFM, or a COLMAP sparse model folder")
     ap.add_argument("--images", type=pathlib.Path, help="photo folder, to show the images and their SIFT keypoints")
     ap.add_argument("--dense", type=pathlib.Path, help="dense point cloud (binary PLY)")
     ap.add_argument("-o", "--out", type=pathlib.Path, help="output HTML (default: viewer.html next to the result)")

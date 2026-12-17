@@ -1,6 +1,6 @@
 import pycolmap
 
-from aerosfm import features, pipeline
+from ziggurat_sfm import features, pipeline
 
 
 def test_default_cache_name_is_the_old_one():
@@ -39,7 +39,7 @@ def test_config_has_the_sift_options_and_the_pipeline_passes_them_on():
 
 def test_command_line_fast_sift_reaches_the_config():
     import inspect
-    from aerosfm import cli
+    from ziggurat_sfm import cli
     parser = cli.build_parser()
     assert parser.parse_args(["in", "--out", "o"]).fast_sift is False
     assert parser.parse_args(["in", "--out", "o", "--fast-sift"]).fast_sift is True

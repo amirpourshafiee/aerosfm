@@ -2,7 +2,7 @@ import inspect
 
 import pycolmap
 
-from aerosfm import mapping, pipeline
+from ziggurat_sfm import mapping, pipeline
 
 
 def test_incremental_mapping_gets_the_global_adjustment_ratio(monkeypatch, tmp_path):
@@ -27,7 +27,7 @@ def test_config_ratio_reaches_every_incremental_mapping_call():
 
 
 def test_command_line_ba_ratio():
-    from aerosfm import cli
+    from ziggurat_sfm import cli
     parser = cli.build_parser()
     assert parser.parse_args(["in", "--out", "o"]).ba_ratio == 1.5
     assert parser.parse_args(["in", "--out", "o", "--ba-ratio", "1.1"]).ba_ratio == 1.1

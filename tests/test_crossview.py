@@ -5,8 +5,8 @@ import sys
 import numpy as np
 import pytest
 
-from aerosfm import cli, synthetic
-from aerosfm.dense import mvs
+from ziggurat_sfm import cli, synthetic
+from ziggurat_sfm.dense import mvs
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "benchmarks"))
 

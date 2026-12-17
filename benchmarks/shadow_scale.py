@@ -1,9 +1,9 @@
 """Can cast shadows measure the vertical scale of a reconstruction?
 
-    python benchmarks/shadow_scale.py data/AMtown01 runs/AMtown01/aerosfm/sparse runs/dense
+    python benchmarks/shadow_scale.py data/AMtown01 runs/AMtown01/ziggurat_sfm/sparse runs/dense
 
 Needs a georeferenced sparse model and the height map made from it (eval_dense.py
-or `aerosfm --dense`). --stretch multiplies all heights by a known factor first:
+or `ziggurat-sfm --dense`). --stretch multiplies all heights by a known factor first:
 if the estimate does not drop by the same factor, it is not measuring anything.
 """
 import argparse
@@ -18,7 +18,7 @@ import pycolmap
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-from aerosfm import shadows, telemetry  # noqa: E402
+from ziggurat_sfm import shadows, telemetry  # noqa: E402
 
 
 def load_map(folder):

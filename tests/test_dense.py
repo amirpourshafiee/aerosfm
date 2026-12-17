@@ -1,9 +1,9 @@
 import numpy as np
 import pytest
 
-from aerosfm import cli, products, synthetic
-from aerosfm.dense import mvs
-from aerosfm.dense.prior import fit_inverse_depth
+from ziggurat_sfm import cli, products, synthetic
+from ziggurat_sfm.dense import mvs
+from ziggurat_sfm.dense.prior import fit_inverse_depth
 
 K = np.array([[280.0, 0, 160], [0, 280.0, 120], [0, 0, 1]])
 
@@ -94,7 +94,7 @@ def test_cli_rejects_too_few_images(tmp_path):
 
 # Tiled prior fit and prior normals ------------------------------------------
 
-from aerosfm.dense.prior import fit_tiled, normals_from_depth  # noqa: E402
+from ziggurat_sfm.dense.prior import fit_tiled, normals_from_depth  # noqa: E402
 
 
 def _two_scale_prior(rng, n=400):

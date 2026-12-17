@@ -3,7 +3,7 @@ import re
 
 import pytest
 
-from aerosfm import run
+from ziggurat_sfm import run
 
 
 def test_source_checks(tmp_path):
@@ -38,18 +38,18 @@ def test_a_folder_of_photos_becomes_a_viewer_page(scene, tmp_path, capsys):
 
 def test_default_output_is_next_to_the_source(scene, tmp_path, monkeypatch):
     seen = {}
-    from aerosfm import cli
+    from ziggurat_sfm import cli
 
     monkeypatch.setattr(cli, "main", lambda argv: seen.setdefault("argv", argv) and 1)
     run.main([str(scene["dir"]), "--no-open"])
     argv = seen["argv"]
-    assert argv[argv.index("--out") + 1].endswith(scene["dir"].name + "_aerosfm")
+    assert argv[argv.index("--out") + 1].endswith(scene["dir"].name + "_ziggurat_sfm")
     assert "--dense" in argv                                   # full run is the default
 
 
 def test_extra_options_pass_through(scene, monkeypatch):
     seen = {}
-    from aerosfm import cli
+    from ziggurat_sfm import cli
 
     monkeypatch.setattr(cli, "main", lambda argv: seen.setdefault("argv", argv) and 1)
     run.main([str(scene["dir"]), "--hfov", "84", "--gps-sigma", "0.03", "0.05"])

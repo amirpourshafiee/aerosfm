@@ -4,7 +4,7 @@ import pycolmap
 import pytest
 from scipy.spatial.transform import Rotation
 
-from aerosfm import focal_check, pipeline, synthetic
+from ziggurat_sfm import focal_check, pipeline, synthetic
 
 W, H = 1000, 800
 PARAMS = [1000.0, 500.0, 400.0, 0.01, -0.002]               # RADIAL f, cx, cy, k1, k2

@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation
 
-from aerosfm import georef, metrics
+from ziggurat_sfm import georef, metrics
 
 
 def _random_sim3(seed):

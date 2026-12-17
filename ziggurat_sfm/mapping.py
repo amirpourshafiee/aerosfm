@@ -38,7 +38,7 @@ def run_incremental(db_path, image_dir, out_dir, use_priors=False, seed=0,
     opts.ba_refine_focal_length = refine_focal_length
     opts.ba_refine_extra_params = refine_extra_params
     # A full bundle adjustment runs each time the model grows by this factor
-    # (images or points). aerosfm's pipeline passes 1.5, see Config.
+    # (images or points). Ziggurat SFM's pipeline passes 1.5, see Config.
     opts.ba_global_frames_ratio = global_ba_ratio
     opts.ba_global_points_ratio = global_ba_ratio
     return _largest(pycolmap.incremental_mapping(db_path, image_dir, out, opts))

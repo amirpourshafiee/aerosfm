@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from aerosfm import calib_store, cli, pipeline
+from ziggurat_sfm import calib_store, cli, pipeline
 
 CAM = {"model": "RADIAL", "width": 640, "height": 480, "params": [700.0, 320.0, 240.0, 0.01, 0.0]}
 

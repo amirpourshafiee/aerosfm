@@ -6,19 +6,19 @@ Setup once (Python 3.10 or newer, and a C compiler: on a Mac run `xcode-select -
 `brew install gcc` for the faster multi thread build):
 
 ```
-git clone https://github.com/amirpourshafiee/aerosfm && cd aerosfm
+git clone https://github.com/amirpourshafiee/ziggurat-sfm && cd ziggurat-sfm
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e .
 ```
 
 ```
-aerosfm-run photos/                    # poses, dense surface, orthophoto, then opens the viewer
-aerosfm-run photos/ --quick            # sparse model only (faster SIFT), a few minutes
-aerosfm-run photos/ --out result/ --hfov 84     # extra options go to `aerosfm`
-python -m aerosfm.run photos/          # the same, without installing the command
+ziggurat-sfm-run photos/                    # poses, dense surface, orthophoto, then opens the viewer
+ziggurat-sfm-run photos/ --quick            # sparse model only (faster SIFT), a few minutes
+ziggurat-sfm-run photos/ --out result/ --hfov 84     # extra options go to `ziggurat-sfm`
+python -m ziggurat_sfm.run photos/          # the same, without installing the command
 ```
 
-Results go next to the folder as `photos_aerosfm/` (poses in `sfm/`, dense cloud in `map/`,
+Results go next to the folder as `photos_ziggurat_sfm/` (poses in `sfm/`, dense cloud in `map/`,
 the page in `viewer.html`). It also takes a video file. Photos with GPS in their EXIF data get
 real scale and north; without it the model has an arbitrary scale and orientation. The full run
 is CPU heavy: expect tens of minutes for an 80 photo flight on 2 cores.
@@ -27,10 +27,10 @@ is CPU heavy: expect tens of minutes for an 80 photo flight on 2 cores.
 
 ```bash
 # Video with the DJI telemetry file that sits next to it
-aerosfm flight.mp4 --srt flight.srt --hfov 78 --out result/ --dense
+Ziggurat SFM flight.mp4 --srt flight.srt --hfov 78 --out result/ --dense
 
 # Folder of photos with GPS in their metadata
-aerosfm photos/ --out result/ --dense
+Ziggurat SFM photos/ --out result/ --dense
 ```
 
 | Option | Meaning |

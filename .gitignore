@@ -5,4 +5,4 @@ __pycache__/
 data/
 out/
 .pytest_cache/
-aerosfm/viewer/node_modules/
+ziggurat_sfm/viewer/node_modules/

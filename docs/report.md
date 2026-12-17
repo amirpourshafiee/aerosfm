@@ -1,4 +1,4 @@
-# aerosfm project report
+# Ziggurat SFM project report
 
 Date: 2026-12-15. Status: working research prototype, private repository.
 
@@ -21,7 +21,7 @@ benchmarked on nine UAVScenes flights (80 photos each, 2 CPU cores, no GPU).
 - The wins over tuned COLMAP are defaults (the right camera model and optical centre solved
   by default), a guard against degenerate flights, map products, and speed.
 - The drone's laser scanner confirms stock COLMAP is wrong (ground 9 to 26 percent too far
-  away); aerosfm is within 1.7 percent on the worst scene.
+  away); Ziggurat SFM is within 1.7 percent on the worst scene.
 - The reference poses are DJI Terra reconstructions, not independent ground truth, so small
   score differences should not be over-read. GPS draw noise alone moves AUC@5 by up to 0.33
   and AUC@1 by up to 1.7 on town flights.
@@ -48,7 +48,7 @@ benchmarked on nine UAVScenes flights (80 photos each, 2 CPU cores, no GPU).
    - An aerial shape prior: tall non green objects are snapped to rectangles, circles or
      simple polygons with planar tops. Every change is gated by an overlap and planarity test.
    - An orthophoto texture projected from the registered photos, and a north up map view.
-   - `aerosfm-run photos/`: one command from a folder (or video) to the open viewer.
+   - `ziggurat-sfm-run photos/`: one command from a folder (or video) to the open viewer.
    - A C build that falls back to one thread and names the fix when OpenMP is missing (it
      failed on macOS before).
 
@@ -94,7 +94,7 @@ percent, matching 18, verification 3, mapping 30, final BA refinement 13.
   scored against the laser. The shape prior can square off irregular buildings or flatten
   pitched roofs; `--no-shapes` turns it off. The orthophoto has no occlusion test.
 - The viewer was only run in headless Chrome. Safari, Firefox and phones are untested.
-- `aerosfm-run` was tested in sparse (`--quick`) mode only; the Mac compiler fallback was
+- `ziggurat-sfm-run` was tested in sparse (`--quick`) mode only; the Mac compiler fallback was
   written without a Mac to test on.
 - Timings vary between sessions (the same job took 564 s and 678 s on different days), so
   quoted speedups were re-timed in the same session where possible.
@@ -117,6 +117,6 @@ percent, matching 18, verification 3, mapping 30, final BA refinement 13.
 
 ## 8. Reproducing
 
-See [usage.md](usage.md) and [benchmarks.md](benchmarks.md). To try the viewer on your own photos: `aerosfm-run photos/`
+See [usage.md](usage.md) and [benchmarks.md](benchmarks.md). To try the viewer on your own photos: `ziggurat-sfm-run photos/`
 (`--quick` for sparse only). Data is not in the repository (UAVScenes must be downloaded
 separately). The benchmark runner is `benchmarks/run_benchmark.py` with named ablations.

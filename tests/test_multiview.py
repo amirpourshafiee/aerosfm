@@ -5,7 +5,7 @@ import numpy as np
 import pycolmap
 import pytest
 
-from aerosfm import mapping, multiview, synthetic
+from ziggurat_sfm import mapping, multiview, synthetic
 
 
 def _noisy_views(count=8, noise=14.0, seed=3):

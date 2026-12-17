@@ -1,7 +1,7 @@
 import inspect
 
 from benchmarks import run_benchmark
-from aerosfm import features
+from ziggurat_sfm import features
 
 
 def test_learned_only_ablations_select_one_detector():

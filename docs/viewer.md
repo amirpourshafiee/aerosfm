@@ -1,13 +1,13 @@
 # 3D viewer
 
 Every run writes `viewer.html` next to the results (skip it with `--no-viewer`). It is one
-file: double click it, or run `aerosfm-view result/`. It needs no server and no internet.
+file: double click it, or run `ziggurat-sfm-view result/`. It needs no server and no internet.
 
 ```
-aerosfm-view result/                     # open a folder written by aerosfm
-aerosfm-view result/ --images photos/    # embed the photos (needed if the run has no inputs.json)
-aerosfm-view model/sparse --dense dense.ply -o scene.html --no-open
-aerosfm-view result/ --no-surface        # points only; --surface-cells N sets the mesh detail
+ziggurat-sfm-view result/                     # open a folder written by Ziggurat SFM
+ziggurat-sfm-view result/ --images photos/    # embed the photos (needed if the run has no inputs.json)
+ziggurat-sfm-view model/sparse --dense dense.ply -o scene.html --no-open
+ziggurat-sfm-view result/ --no-surface        # points only; --surface-cells N sets the mesh detail
 ```
 
 What you can do in it:
@@ -58,5 +58,5 @@ only 2500 unmatched keypoints per image are embedded (`--max-unmatched`), to kee
 small; a typical 80 photo flight gives 15 to 35 MB. Distances are in the model's units
 (metres when the photos have GPS). The viewer was checked in headless Chrome with software
 rendering; I have not tried it on Safari, Firefox or a phone. The viewer source is in
-`aerosfm/viewer/src`, rebuilt with `aerosfm/viewer/build.sh` (needs node); the built file
+`ziggurat_sfm/viewer/src`, rebuilt with `ziggurat_sfm/viewer/build.sh` (needs node); the built file
 is committed so a normal install does not need node.

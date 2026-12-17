@@ -6,7 +6,7 @@ import numpy as np
 import pycolmap
 import pytest
 
-from aerosfm import synthetic
+from ziggurat_sfm import synthetic
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "benchmarks"))
 

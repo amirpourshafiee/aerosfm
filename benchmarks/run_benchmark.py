@@ -1,4 +1,4 @@
-"""Compare aerosfm with stock COLMAP on a UAVScenes subset.
+"""Compare Ziggurat SFM with stock COLMAP on a UAVScenes subset.
 
 GPS given to every method that uses it is the flight's RTK (Real Time
 Kinematic) log degraded to consumer drone quality (correlated bias plus white
@@ -17,7 +17,7 @@ import pycolmap
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from aerosfm import features, geodesy, mapping, metrics, pipeline, telemetry  # noqa: E402
+from ziggurat_sfm import features, geodesy, mapping, metrics, pipeline, telemetry  # noqa: E402
 
 
 def load_scene(data_dir, gps_seed=0):
@@ -117,7 +117,7 @@ def run_baseline(method, out, image_dir, names, gt, gps, truth_enu):
 
 
 ABLATIONS = {
-    "aerosfm": {},
+    "ziggurat_sfm": {},
     "learned_features": {"detectors": ("sift", "aliked")},
     "aliked_only": {"detectors": ("aliked",)},
     "orb_only": {"detectors": ("orb",)},
@@ -148,7 +148,7 @@ def main():
                     help="random draw of the simulated consumer GPS error (0 is the "
                          "draw used in every published table)")
     ap.add_argument("--methods", nargs="+",
-                    default=["aerosfm", "colmap", "colmap_global", "colmap_gps",
+                    default=["ziggurat_sfm", "colmap", "colmap_global", "colmap_gps",
                              "colmap_tuned", "colmap_gps_tuned"])
     args = ap.parse_args()
     image_dir, names, gt, gps, truth_enu = load_scene(args.data, args.gps_seed)

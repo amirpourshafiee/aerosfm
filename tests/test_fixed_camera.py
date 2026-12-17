@@ -8,7 +8,7 @@ import numpy as np
 import pycolmap
 import pytest
 
-from aerosfm import cli, features, mapping, metrics, pipeline
+from ziggurat_sfm import cli, features, mapping, metrics, pipeline
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "benchmarks"))
 

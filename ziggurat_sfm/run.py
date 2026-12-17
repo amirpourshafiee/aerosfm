@@ -1,10 +1,10 @@
 """One command from a folder of photos to an open 3D viewer.
 
-    aerosfm-run photos/                 full run: poses, dense surface, orthophoto, viewer
-    aerosfm-run photos/ --quick         sparse model only, a few minutes
-    aerosfm-run photos/ --out result/   choose where the results go
+    ziggurat-sfm-run photos/                 full run: poses, dense surface, orthophoto, viewer
+    ziggurat-sfm-run photos/ --quick         sparse model only, a few minutes
+    ziggurat-sfm-run photos/ --out result/   choose where the results go
 
-Anything this command does not know is passed on to `aerosfm` (for example --hfov 84 or
+Anything this command does not know is passed on to `ziggurat-sfm` (for example --hfov 84 or
 --gps-sigma 0.03 0.05), so every option of the full pipeline is still available."""
 import argparse
 import pathlib
@@ -16,11 +16,11 @@ _VIDEOS = {".mp4", ".mov", ".m4v", ".avi", ".mkv"}
 
 
 def build_parser():
-    ap = argparse.ArgumentParser(prog="aerosfm-run", description=__doc__,
+    ap = argparse.ArgumentParser(prog="ziggurat-sfm-run", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("source", type=pathlib.Path, help="folder of photos (or a video file)")
     ap.add_argument("--out", type=pathlib.Path,
-                    help="result folder (default: <source>_aerosfm next to the source)")
+                    help="result folder (default: <source>_ziggurat_sfm next to the source)")
     ap.add_argument("--quick", action="store_true",
                     help="sparse model only (no dense surface or orthophoto) with faster SIFT")
     ap.add_argument("--no-open", action="store_true", help="do not open the viewer when done")
@@ -49,7 +49,7 @@ def main(argv=None):
         print(f"error: {problem}", file=sys.stderr)
         return 2
     source = args.source.resolve()
-    out = args.out or source.with_name(source.stem + "_aerosfm")
+    out = args.out or source.with_name(source.stem + "_ziggurat_sfm")
     flags = ["--fast-sift"] if args.quick else ["--dense"]
     print(f"[run] {source} -> {out}  ({'quick, sparse only' if args.quick else 'full: dense surface and orthophoto'})")
     code = cli.main([str(source), "--out", str(out), *flags, *rest])

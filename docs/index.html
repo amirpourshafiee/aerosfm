@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>aerosfm: drone photos to 3D, with a live viewer</title>
-<meta property="og:title" content="aerosfm"><meta property="og:description" content="CPU only drone photogrammetry with a single file 3D viewer and first person walk mode.">
+<title>Ziggurat SFM: drone photos to 3D, with a live viewer</title>
+<meta property="og:title" content="ziggurat_sfm"><meta property="og:description" content="CPU only drone photogrammetry with a single file 3D viewer and first person walk mode.">
 <meta property="og:image" content="demo/preview.jpg">
 <style>
 body{font:16px/1.55 system-ui,sans-serif;max-width:60rem;margin:2.5rem auto;padding:0 1rem;color:#1b2230}
@@ -14,9 +14,9 @@ a{color:#2f6fe4}code{background:#eef1f6;padding:1px 5px;border-radius:4px}
 .small{color:#5d6779;font-size:14px}
 </style></head>
 <body>
-<h1>aerosfm</h1>
+<h1>Ziggurat SFM</h1>
 <p>Drone photos or video in, a 3D model out: camera poses, dense point cloud, surface mesh, orthophoto and a single file 3D viewer.
-CPU only. <a href="https://github.com/amirpourshafiee/aerosfm">Source code and docs on GitHub</a> (MIT licence).</p>
+CPU only. <a href="https://github.com/amirpourshafiee/ziggurat-sfm">Source code and docs on GitHub</a> (MIT licence).</p>
 
 <div class="stage" id="stage">
   <img src="demo/preview.jpg" alt="Preview of the 3D viewer showing a reconstructed village" loading="eager">
@@ -38,7 +38,7 @@ are shared under the same licence (attribution, non commercial, share alike). Th
 The surface is a height map made from above, so walls are stretched in the ground level view.</p>
 <script>
 document.getElementById('go').onclick=function(){
-  var f=document.createElement('iframe');f.src='demo/';f.title='aerosfm viewer';f.allow='fullscreen';
+  var f=document.createElement('iframe');f.src='demo/';f.title='Ziggurat SFM viewer';f.allow='fullscreen';
   var s=document.getElementById('stage');s.innerHTML='';s.appendChild(f);f.focus();
 };
 </script>

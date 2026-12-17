@@ -14,7 +14,7 @@ import numpy as np
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from aerosfm import cli, geodesy, synthetic  # noqa: E402
+from ziggurat_sfm import cli, geodesy, synthetic  # noqa: E402
 
 W, H, FPS, ALTITUDE = 640, 480, 10, 50.0
 # Optical centre deliberately off the image middle, as on real cameras.

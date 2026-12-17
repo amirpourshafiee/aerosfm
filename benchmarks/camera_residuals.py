@@ -1,7 +1,7 @@
 """Patterns left in the reprojection errors of a finished model, and how far the
 focal length follows the optical centre.
 
-    python benchmarks/camera_residuals.py runs/AMtown01/aerosfm/sparse
+    python benchmarks/camera_residuals.py runs/AMtown01/ziggurat_sfm/sparse
 
 Random matching noise averages out over many points; whatever is left in the
 mean error at a given place in the image is something the camera model does
@@ -13,7 +13,7 @@ not describe. The report gives:
 - how much tangential lens terms, a higher radial term and a rolling shutter
   like row shift explain, from a least squares fit,
 - the percent change of focal length per pixel of optical centre error
-  (aerosfm.focal_check.centre_pull).
+  (ziggurat_sfm.focal_check.centre_pull).
 """
 import argparse
 import pathlib
@@ -24,7 +24,7 @@ import pycolmap
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from aerosfm import focal_check  # noqa: E402
+from ziggurat_sfm import focal_check  # noqa: E402
 
 
 def residual_rows(rec):

@@ -1,7 +1,7 @@
 """Command line entry point.
 
-    aerosfm flight.mp4 --srt flight.srt --out result/
-    aerosfm photos/ --out result/
+    Ziggurat SFM flight.mp4 --srt flight.srt --out result/
+    Ziggurat SFM photos/ --out result/
 """
 import argparse
 import pathlib
@@ -57,7 +57,7 @@ def focal_from_hfov(image_path, hfov_deg):
 
 
 def build_parser():
-    ap = argparse.ArgumentParser(prog="aerosfm", description=__doc__,
+    ap = argparse.ArgumentParser(prog="ziggurat-sfm", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("source", help="video file or folder of photos")
     ap.add_argument("--out", type=pathlib.Path, required=True)
@@ -129,7 +129,7 @@ def write_viewer_file(out, image_dir):
         dense = out / "map" / "dense.ply"
         write_viewer(out / "viewer.html", out / "sfm" / "sparse", images_dir=image_dir,
                      dense_ply=dense if dense.exists() else None, title=out.resolve().name)
-        print(f"[viewer] {out / 'viewer.html'} (open it in a browser, or run: aerosfm-view {out})")
+        print(f"[viewer] {out / 'viewer.html'} (open it in a browser, or run: ziggurat-sfm-view {out})")
     except Exception as exc:                              # noqa: BLE001
         print(f"[warn] could not write the 3D viewer: {exc}")
 

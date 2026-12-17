@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 import pytest
 
-from aerosfm import subpixel, synthetic
+from ziggurat_sfm import subpixel, synthetic
 
 
 def _warped_pair(seed, angle_deg, scale, shift=(12.3, -7.6), gain=1.0, bias=0.0):

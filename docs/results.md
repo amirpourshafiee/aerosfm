@@ -17,13 +17,13 @@ All settings were chosen on AMtown01 and then run once on the other two scenes.
 
 | Scene | Method | AUC@1 | AUC@3 | AUC@5 | Rotation | ATE | Seconds |
 |---|---|---|---|---|---|---|---|
-| HKisland01 (held out) | aerosfm | 56.3 | 85.4 | 91.2 | 0.41° | 0.22 m | 462 |
+| HKisland01 (held out) | Ziggurat SFM | 56.3 | 85.4 | 91.2 | 0.41° | 0.22 m | 462 |
 | | COLMAP tuned | 57.0 | 85.6 | 91.4 | 0.40° | 0.22 m | 747 |
 | | COLMAP stock | 5.8 | 42.9 | 64.8 | 1.49° | 1.43 m | 832 |
-| AMvalley01 (held out) | aerosfm | 50.0 | 80.7 | 88.1 | 0.43° | 0.18 m | 664 |
+| AMvalley01 (held out) | Ziggurat SFM | 50.0 | 80.7 | 88.1 | 0.43° | 0.18 m | 664 |
 | | COLMAP tuned | 49.9 | 80.7 | 88.1 | 0.43° | 0.18 m | 1031 |
 | | COLMAP stock | 2.6 | 28.7 | 50.9 | 1.25° | 4.63 m | 896 |
-| AMtown01 (development) | aerosfm | 66.5 | 88.8 | 93.3 | 0.31° | 0.33 m | |
+| AMtown01 (development) | Ziggurat SFM | 66.5 | 88.8 | 93.3 | 0.31° | 0.33 m | |
 | | COLMAP tuned | 67.0 | 89.0 | 93.4 | 0.31° | 0.37 m | |
 | | COLMAP tuned, full resolution | 68.4 | 89.5 | 93.7 | 0.28° | 0.41 m | |
 | | COLMAP stock | 1.0 | 12.5 | 30.5 | 3.67° | 2.75 m | |
@@ -62,39 +62,39 @@ above, one run each):
 
 | Flight | Method | AUC@1 | AUC@3 | AUC@5 | Rotation | ATE | Focal | Seconds |
 |---|---|---|---|---|---|---|---|---|
-| AMtown02 | aerosfm | 67.2 | 89.1 | 93.4 | 0.29° | 0.36 m | 1463 | 413 |
+| AMtown02 | Ziggurat SFM | 67.2 | 89.1 | 93.4 | 0.29° | 0.36 m | 1463 | 413 |
 | | COLMAP tuned | 68.5 | 89.5 | 93.7 | 0.29° | 0.38 m | 1465 | 822 |
 | | COLMAP stock | 0.8 | 16.2 | 36.8 | 3.26° | 2.19 m | 1563 | 798 |
-| AMtown03 | aerosfm | 60.4 | 86.8 | 92.1 | 0.35° | 0.41 m | 1466 | 388 |
+| AMtown03 | Ziggurat SFM | 60.4 | 86.8 | 92.1 | 0.35° | 0.41 m | 1466 | 388 |
 | | COLMAP tuned | 60.0 | 86.7 | 92.0 | 0.36° | 0.49 m | 1468 | 808 |
 | | COLMAP stock | 0.5 | 21.2 | 45.7 | 2.66° | 1.80 m | 1531 | 789 |
-| HKisland02 | aerosfm | 54.9 | 84.2 | 90.5 | 0.41° | 0.36 m | 1443 | 447 |
+| HKisland02 | Ziggurat SFM | 54.9 | 84.2 | 90.5 | 0.41° | 0.36 m | 1443 | 447 |
 | | COLMAP tuned | 57.7 | 85.2 | 91.1 | 0.38° | 0.36 m | 1444 | 784 |
 | | COLMAP stock | 4.1 | 45.3 | 65.5 | 1.34° | 1.92 m | 1621 | 853 |
-| HKisland03 | aerosfm | 36.6 | 73.0 | 83.5 | 0.58° | 0.33 m | 1443 | 631 |
+| HKisland03 | Ziggurat SFM | 36.6 | 73.0 | 83.5 | 0.58° | 0.33 m | 1443 | 631 |
 | | COLMAP tuned | 36.6 | 73.0 | 83.5 | 0.58° | 0.33 m | 1443 | 796 |
 | | COLMAP stock | 5.0 | 42.1 | 63.2 | 1.39° | 2.06 m | 1543 | 887 |
-| AMvalley02 | aerosfm | 48.5 | 76.9 | 84.3 | 0.42° | 0.16 m | 1439 | 706 |
+| AMvalley02 | Ziggurat SFM | 48.5 | 76.9 | 84.3 | 0.42° | 0.16 m | 1439 | 706 |
 | | COLMAP tuned | 48.4 | 76.8 | 84.3 | 0.42° | 0.16 m | 1438 | 1137 |
 | | COLMAP stock | 2.8 | 29.9 | 51.7 | 1.43° | 3.81 m | 1520 | 1153 |
-| AMvalley03 | aerosfm | 74.4 | 91.4 | 94.9 | 0.24° | 0.17 m | 1440 | 665 |
+| AMvalley03 | Ziggurat SFM | 74.4 | 91.4 | 94.9 | 0.24° | 0.17 m | 1440 | 665 |
 | | COLMAP tuned | 74.3 | 91.4 | 94.9 | 0.24° | 0.17 m | 1439 | 1107 |
 | | COLMAP stock | 5.7 | 43.0 | 63.6 | 0.98° | 3.27 m | 1511 | 959 |
 
-- **Tuned COLMAP matches aerosfm on accuracy, and is slightly ahead on
+- **Tuned COLMAP matches Ziggurat SFM on accuracy, and is slightly ahead on
   HKisland02.** AUC@5 differs by 0.6 points or less on every flight. The
-  noise measurement below shows the GPS draw moves aerosfm's AUC@5 by at most
+  noise measurement below shows the GPS draw moves Ziggurat SFM's AUC@5 by at most
   0.03 on island and valley flights, so HKisland02's gap (AUC@5 91.1 against
   90.5, AUC@1 57.7 against 54.9) is most likely a real, small COLMAP lead. On
-  the town flights, where aerosfm's AUC@5 moves 0.33 between draws, the gaps
-  are within noise. aerosfm does not beat a correctly configured COLMAP on
+  the town flights, where Ziggurat SFM's AUC@5 moves 0.33 between draws, the gaps
+  are within noise. Ziggurat SFM does not beat a correctly configured COLMAP on
   camera pose.
-- **aerosfm is faster, not more accurate:** 1.3 to 2.1 times quicker on these
+- **Ziggurat SFM is faster, not more accurate:** 1.3 to 2.1 times quicker on these
   runs. Timings are single runs on a shared 2 core machine, so treat them as
   rough.
 - **Stock COLMAP fails on all six**, as on the first three: focal length 1511 to
   1621 pixels against 1438 to 1468, and AUC@5 of 37 to 66.
-- **The town focal bias is not specific to aerosfm.** Tuned COLMAP solves the
+- **The town focal bias is not specific to Ziggurat SFM.** Tuned COLMAP solves the
   same focal length on the town flights (1465 and 1468), so it carries the same
   roughly 1.8 percent depth error. This is inferred from the focal length;
   dense depth was not run on the COLMAP models.
@@ -143,15 +143,15 @@ separate opinion. `benchmarks/lidar_pose_check.py` measures two things:
 | Scene | Solution | Same | Turned | Depth |
 |---|---|---|---|---|
 | AMtown01 | reference | 0.172 m | 0.311 m | |
-| | aerosfm | 0.174 m | 0.301 m | 1.017 |
+| | Ziggurat SFM | 0.174 m | 0.301 m | 1.017 |
 | | COLMAP tuned | 0.174 m | 0.298 m | 1.023 |
 | | COLMAP stock | 0.323 m | 0.646 m | 1.183 |
 | HKisland01 | reference | 0.178 m | 0.271 m | |
-| | aerosfm | 0.204 m | 0.389 m | 1.003 |
+| | Ziggurat SFM | 0.204 m | 0.389 m | 1.003 |
 | | COLMAP tuned | 0.205 m | 0.383 m | 1.003 |
 | | COLMAP stock | 0.426 m | 0.955 m | 1.260 |
 | AMvalley01 | reference | 0.318 m | 0.314 m | |
-| | aerosfm | 0.376 m | 0.408 m | 1.000 |
+| | Ziggurat SFM | 0.376 m | 0.408 m | 1.000 |
 | | COLMAP tuned | 0.374 m | 0.406 m | 1.000 |
 | | COLMAP stock | 0.892 m | 2.128 m | 1.086 |
 
@@ -186,7 +186,7 @@ So keep the default lens model unless you have a reason and a way to check it.
 ## Multiview subpixel refinement
 
 Can a point's pixel position be computed more exactly by using all the views that
-see it? `aerosfm/multiview.py` aligns each observation to the best view of that
+see it? `ziggurat_sfm/multiview.py` aligns each observation to the best view of that
 point with patch warping, and searches for the point in further views where the
 geometry says it should appear. Result, from the same starting model
 (`benchmarks/multiview_ablation.py`):
@@ -363,7 +363,7 @@ the reason given above.
 ## Weak focal length warning
 
 After the sparse model is finished, the pipeline works out how firmly the flight
-fixes the focal length (`aerosfm/focal_check.py`): the standard deviation it
+fixes the focal length (`ziggurat_sfm/focal_check.py`): the standard deviation it
 would have from random pixel and GPS noise alone, computed on the real cameras
 and point tracks. Above 0.05 percent it warns. The number is in `report.json` as
 `focal_uncertainty_pct`. Results on nine flights are in
@@ -410,7 +410,7 @@ a higher radial term and a rolling shutter readout explain under 1 percent of it
 Correcting it from the measured profile lowers the reprojection error from 0.75 to
 0.58 px but leaves the focal length where it was (depth 1.022 to 1.026). Whether
 it helps poses has not been tested. Inspect a model with
-`python benchmarks/camera_residuals.py runs/AMtown01/aerosfm/sparse`.
+`python benchmarks/camera_residuals.py runs/AMtown01/ziggurat_sfm/sparse`.
 
 **Not the lens distortion centre.** COLMAP's lens models put the centre of
 distortion at the optical centre. A separate adjustment that lets them differ
@@ -524,7 +524,7 @@ coverage drops by 2 points or less, and time drops by at least 25 percent.
 
 The idea: match on half size images first (4 iterations, about a quarter of the
 pixels), copy that depth and surface direction up to full size, then run only 2
-full size iterations (`aerosfm/dense/mvs.py`, `coarse_to_fine`). The second pass
+full size iterations (`ziggurat_sfm/dense/mvs.py`, `coarse_to_fine`). The second pass
 (the cross view check) also runs 2 iterations. I expected it to fill more of
 the flat, low texture areas. **It does not**: coverage is not higher than with 4
 plain iterations. What it gives is speed at about the same accuracy.
@@ -572,7 +572,7 @@ accuracy as one).
 
 ## A faster matcher
 
-The matching code (`aerosfm/dense/patchmatch.c`) spent most of its time in the
+The matching code (`ziggurat_sfm/dense/patchmatch.c`) spent most of its time in the
 cost of one candidate plane in one source image. I split that function into
 three plain loops (where the 36 sample points land, the bilinear lookups, the
 sums), which the compiler can turn into vector code, and it now stops at once
@@ -628,7 +628,7 @@ This was a one off check; the script is not in the repo.
 
 ## Where the sparse time goes, and faster SIFT (option)
 
-Time split of the full aerosfm run on eight flights (AMtown01 is left out:
+Time split of the full Ziggurat SFM run on eight flights (AMtown01 is left out:
 its features were cached). Mean total 547 s, so the sparse stage takes about
 five times as long as dense stereo does now (about 115 s).
 
@@ -772,19 +772,19 @@ Full pipeline, reference scores (one run each; first three flights also tested a
 How much of a difference between two runs is noise? The only random input to
 the pose benchmark is the simulated consumer GPS error (every other step is
 seeded), so each flight was rerun with three more GPS draws
-(`run_benchmark.py --gps-seed N`) for aerosfm and one more for tuned COLMAP. The
-table gives the range over the draws (4 for aerosfm, 2 for COLMAP).
+(`run_benchmark.py --gps-seed N`) for Ziggurat SFM and one more for tuned COLMAP. The
+table gives the range over the draws (4 for Ziggurat SFM, 2 for COLMAP).
 
 | Flight | Method | AUC@1 | AUC@5 | ATE | Focal | Depth vs laser |
 |---|---|---|---|---|---|---|
-| AMtown01 | aerosfm | 66.5 to 68.1 | 93.3 to 93.6 | 0.325 to 0.343 m | 1463.3 to 1466.6 | 1.013 to 1.016 |
+| AMtown01 | Ziggurat SFM | 66.5 to 68.1 | 93.3 to 93.6 | 0.325 to 0.343 m | 1463.3 to 1466.6 | 1.013 to 1.016 |
 | | COLMAP tuned | 66.7 to 67.0 | 93.3 to 93.4 | 0.368 to 0.370 m | 1470.7 to 1471.1 | |
-| HKisland01 | aerosfm | 56.3 | 91.2 | 0.222 m | 1436.9 to 1437.1 | 0.999 to 1.003 |
+| HKisland01 | Ziggurat SFM | 56.3 | 91.2 | 0.222 m | 1436.9 to 1437.1 | 0.999 to 1.003 |
 | | COLMAP tuned | 57.0 | 91.4 | 0.219 to 0.220 m | 1436.4 | |
-| AMvalley01 | aerosfm | 49.9 to 50.0 | 88.1 to 88.2 | 0.176 to 0.178 m | 1436.0 to 1436.1 | 0.994 to 1.004 |
+| AMvalley01 | Ziggurat SFM | 49.9 to 50.0 | 88.1 to 88.2 | 0.176 to 0.178 m | 1436.0 to 1436.1 | 0.994 to 1.004 |
 | | COLMAP tuned | 49.9 | 88.1 | 0.179 m | 1435.1 | |
 
-- **Pose:** on island and valley flights aerosfm barely moves (AUC@5 within
+- **Pose:** on island and valley flights Ziggurat SFM barely moves (AUC@5 within
   0.03, focal within 0.2 px). On the town flight it moves several times more
   (AUC@1 by 1.7, focal by 3.3 px), as expected where the focal length is weakly
   fixed. Tuned COLMAP hardly moves on any flight, which suggests the GPS draw
@@ -809,7 +809,7 @@ table gives the range over the draws (4 for aerosfm, 2 for COLMAP).
 A shadow is a second ruler for height that needs no laser and no focal length:
 height = shadow length x tan(sun elevation). The sun angle follows from the time
 and place of the flight, and the shadow length is horizontal, so it is set by the
-GPS positions of the cameras. `aerosfm/shadows.py` finds walls that face away
+GPS positions of the cameras. `ziggurat_sfm/shadows.py` finds walls that face away
 from the sun in the height map, then reads the roof edge and the shadow tip from
 the photos.
 
@@ -836,5 +836,5 @@ height, so 1.000 means heights are right:
 It is not part of the pipeline. After the dense step:
 
 ```bash
-python benchmarks/shadow_scale.py data/AMtown01 runs/AMtown01/aerosfm/sparse runs/dense
+python benchmarks/shadow_scale.py data/AMtown01 runs/AMtown01/ziggurat_sfm/sparse runs/dense
 ```

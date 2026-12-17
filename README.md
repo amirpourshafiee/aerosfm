@@ -1,14 +1,14 @@
-# aerosfm
+# Ziggurat SFM
 
-Drone photos or video in, a 3D model out: camera poses, a dense point cloud, a surface mesh,
+Ziggurat SFM (SFM is short for structure from motion) turns drone photos or video into a 3D model: camera poses, a dense point cloud, a surface mesh,
 a Digital Surface Model (DSM), an orthophoto, and a single page 3D viewer. CPU only, built on
 COLMAP (through pycolmap) with a custom dense stage written in C.
 
-**[Live viewer demo](https://amirpourshafiee.github.io/aerosfm/)** (runs in the browser; press V for first person walk mode).
+**[Live viewer demo](https://amirpourshafiee.github.io/ziggurat-sfm/)** (runs in the browser; press V for first person walk mode).
 
-[![The aerosfm viewer: AMtown01 reconstruction, orthophoto on the surface mesh, cameras and flight path](docs/demo/preview.jpg)](https://amirpourshafiee.github.io/aerosfm/)
+[![The Ziggurat SFM viewer: AMtown01 reconstruction, orthophoto on the surface mesh, cameras and flight path](docs/demo/preview.jpg)](https://amirpourshafiee.github.io/ziggurat-sfm/)
 
-[![First person walk mode with the minimap](docs/demo/preview_walk.jpg)](https://amirpourshafiee.github.io/aerosfm/demo/)
+[![First person walk mode with the minimap](docs/demo/preview_walk.jpg)](https://amirpourshafiee.github.io/ziggurat-sfm/demo/)
 
 SfM means structure from motion, GPS Global Positioning System, MVS multi-view stereo.
 Status: working research prototype.
@@ -19,15 +19,15 @@ You need Python 3.10 or newer and a C compiler. On a Mac run `xcode-select --ins
 `brew install gcc` if you want the faster multi-thread build.
 
 ```bash
-git clone https://github.com/amirpourshafiee/aerosfm && cd aerosfm
+git clone https://github.com/amirpourshafiee/ziggurat-sfm && cd ziggurat-sfm
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e .
 
-aerosfm-run photos/                # folder of aerial photos in, viewer opens when done
-aerosfm-run photos/ --quick        # sparse model only, a few minutes
+ziggurat-sfm-run photos/                # folder of aerial photos in, viewer opens when done
+ziggurat-sfm-run photos/ --quick        # sparse model only, a few minutes
 ```
 
-Results go next to the folder as `photos_aerosfm/`. Open `photos_aerosfm/viewer.html` any time;
+Results go next to the folder as `photos_ziggurat_sfm/`. Open `photos_ziggurat_sfm/viewer.html` any time;
 it is one file and needs no server. Photos with GPS in their EXIF data get real scale and north.
 A full run takes tens of minutes for 80 photos on 2 cores. No drone photos handy:
 `python examples/flight_demo.py --out demo/` renders a synthetic flight and runs everything.
@@ -38,7 +38,7 @@ A full run takes tens of minutes for 80 photos on 2 cores. No drone photos handy
 |---|---|
 | Camera poses and sparse model (COLMAP format) | `sfm/sparse/` |
 | Solved camera, timings, warnings | `sfm/camera.json`, `sfm/report.json` |
-| Dense point cloud, DSM, orthophoto | `map/` (with `--dense`, the default in `aerosfm-run`) |
+| Dense point cloud, DSM, orthophoto | `map/` (with `--dense`, the default in `ziggurat-sfm-run`) |
 | Interactive 3D viewer | `viewer.html` |
 
 ## The 3D viewer
@@ -60,12 +60,12 @@ Real drone data (UAVScenes, 80 photos per scene, 2 CPU cores, no GPU). Every num
 
 - **Stock COLMAP settings go badly wrong** for a camera whose optical centre is off the image
   middle: mean pose AUC@5 (area under the accuracy curve up to 5 degrees) is 57.9 on two
-  scenes never used for tuning, against 89.7 for aerosfm.
-- **COLMAP can get there too** once tuned (also 89.7). aerosfm is **tied in accuracy, not
+  scenes never used for tuning, against 89.7 for Ziggurat SFM.
+- **COLMAP can get there too** once tuned (also 89.7). Ziggurat SFM is **tied in accuracy, not
   better**. It takes 36 to 38 percent less time, has those options on by default, guards against a
   degenerate flight, and produces the map products.
 - **The drone's laser scanner agrees**: stock COLMAP's ground is 9 to 26 percent too far
-  away; aerosfm is within 1.7 percent on the worst scene and 0.4 percent on the others.
+  away; Ziggurat SFM is within 1.7 percent on the worst scene and 0.4 percent on the others.
 - **Weak point: focal length over flat ground.** The three flat-town flights come out 1.7 to
   1.9 percent too deep. The pipeline warns, and reusing a calibration from a hilly flight fixes it.
 - The reference poses are not independent ground truth, so small score differences mean little.
@@ -95,8 +95,8 @@ All tables, tests that did not help (learned features, ORB, depth prior, subpixe
 
 | Page | Contents |
 |---|---|
-| [docs/usage.md](docs/usage.md) | `aerosfm-run`, the full `aerosfm` option table, outputs, how it works |
-| [docs/viewer.md](docs/viewer.md) | Viewer features, `aerosfm-view` options, orthophoto and shape prior |
+| [docs/usage.md](docs/usage.md) | `ziggurat-sfm-run`, the full `ziggurat-sfm` option table, outputs, how it works |
+| [docs/viewer.md](docs/viewer.md) | Viewer features, `ziggurat-sfm-view` options, orthophoto and shape prior |
 | [docs/results.md](docs/results.md) | Every benchmark, check and negative result |
 | [docs/benchmarks.md](docs/benchmarks.md) | Reproducing the benchmark; what each script in `benchmarks/` does |
 | [docs/design.md](docs/design.md) | What was borrowed and why |
@@ -111,7 +111,7 @@ pytest                         # includes end to end reconstructions, 15 to 25 m
 ```
 
 The tests render small scenes with exact camera and surface ground truth, so accuracy is
-asserted, not eyeballed. Layout: `aerosfm/` the package (`viewer/` the 3D viewer, its three.js
+asserted, not eyeballed. Layout: `Ziggurat SFM/` the package (`viewer/` the 3D viewer, its three.js
 source in `viewer/src`, rebuilt with `viewer/build.sh`, built files committed), `benchmarks/`
 evaluation scripts, `examples/` a no-drone demo, `tests/`, `docs/`.
 

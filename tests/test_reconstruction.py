@@ -3,7 +3,7 @@ import copy
 import numpy as np
 import pytest
 
-from aerosfm import mapping, metrics, pairs, pipeline, subpixel
+from ziggurat_sfm import mapping, metrics, pairs, pipeline, subpixel
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 

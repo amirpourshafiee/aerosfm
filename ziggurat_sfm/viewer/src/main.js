@@ -552,7 +552,7 @@ function setTheme(t) {
 $('v-theme').onclick = () => setTheme(theme === 'dark' ? 'light' : 'dark');
 $('v-shot').onclick = () => {
   renderer.render(scene, camera);
-  canvas.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${meta.title || 'aerosfm'}_view.png`; a.click(); });
+  canvas.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${meta.title || 'Ziggurat SFM'}_view.png`; a.click(); });
 };
 $('toggle-left').onclick = () => $('left').classList.toggle('collapsed');
 $('r-close').onclick = deselect;
@@ -819,7 +819,7 @@ window.addEventListener('blur', () => held.clear());
 let lastNow = 0;
 
 // ---------------------------------------------------------------- build the page
-document.title = `${meta.title} · aerosfm viewer`;
+document.title = `${meta.title} · Ziggurat SFM viewer`;
 $('scene-title').textContent = meta.title;
 const chips = [[fmt(nSparse), 'sparse points'], [String(cams.length), 'images'], [meta.mean_error.toFixed(2) + ' px', 'mean error']];
 if (hasDense) chips.unshift([fmt(meta.dense_count), 'dense points']);

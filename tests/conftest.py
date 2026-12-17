@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 import pytest
 
-from aerosfm import synthetic
+from ziggurat_sfm import synthetic
 
 W, H = 640, 480
 K = np.array([[560.0, 0, W / 2], [0, 560.0, H / 2], [0, 0, 1]])
@@ -30,7 +30,7 @@ def scene(tmp_path_factory):
 
 @pytest.fixture(scope="session")
 def reconstruction(scene, tmp_path_factory):
-    from aerosfm import pipeline
+    from ziggurat_sfm import pipeline
 
     work = tmp_path_factory.mktemp("work")
     cfg = pipeline.Config(exhaustive_below=0, spatial_neighbors=5, sequential_window=3,

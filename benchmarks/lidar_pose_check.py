@@ -24,7 +24,7 @@ from scipy.spatial.transform import Rotation
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-from aerosfm import mapping  # noqa: E402
+from ziggurat_sfm import mapping  # noqa: E402
 
 # Scanner to camera (X_cam = R @ X_lidar + t), from calibration_results.py of
 # github.com/sijieaaa/UAVScenes, which takes them from MARS-LVIG.
@@ -216,7 +216,7 @@ def main():
     from run_benchmark import load_scene
     _, _, reference, gps, _ = load_scene(args.data)
     sources, models = {"reference": reference}, {}
-    for label, folder in (("radial", args.run / "aerosfm" / "sparse"),
+    for label, folder in (("radial", args.run / "ziggurat_sfm" / "sparse"),
                           ("tangential", args.run / "sensitivity" / "tangential" / "final"),
                           ("colmap_stock", args.run / "colmap"),
                           ("colmap_tuned", args.run / "colmap_gps_tuned")):

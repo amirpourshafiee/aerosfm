@@ -1,7 +1,7 @@
 """Can the lens distortion centre, set free of the optical centre, explain the
 focal length error on weak flights?
 
-    python benchmarks/distortion_centre.py data/AMtown01 runs/AMtown01/aerosfm/sparse
+    python benchmarks/distortion_centre.py data/AMtown01 runs/AMtown01/ziggurat_sfm/sparse
 
 COLMAP's camera models put the centre of lens distortion at the optical centre.
 This file has a small bundle adjustment of its own whose camera lets the two
@@ -259,7 +259,7 @@ def main():
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
     import lidar_pose_check as judge
-    from aerosfm import mapping
+    from ziggurat_sfm import mapping
     from run_benchmark import load_scene
 
     ap = argparse.ArgumentParser(description=__doc__,

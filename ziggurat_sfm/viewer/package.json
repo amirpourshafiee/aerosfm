@@ -1,5 +1,5 @@
 {
-  "name": "aerosfm-viewer",
+  "name": "ziggurat-sfm-viewer",
   "private": true,
   "description": "Source of the single file 3D viewer. Run ./build.sh to rebuild viewer.js.",
   "dependencies": { "three": "0.170.0" },

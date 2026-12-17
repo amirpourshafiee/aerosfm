@@ -1,6 +1,6 @@
 """What does multiview subpixel refinement change? Same starting model for all.
 
-    python benchmarks/run_benchmark.py data/AMtown01 --out runs/AMtown01 --methods aerosfm
+    python benchmarks/run_benchmark.py data/AMtown01 --out runs/AMtown01 --methods ziggurat_sfm
     python benchmarks/multiview_ablation.py data/AMtown01 runs/AMtown01
 
 Every variant gets the same extra final adjustment, so differences come from
@@ -21,7 +21,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import lidar_pose_check as judge  # noqa: E402
-from aerosfm import mapping, multiview  # noqa: E402
+from ziggurat_sfm import mapping, multiview  # noqa: E402
 from run_benchmark import load_scene, score  # noqa: E402
 
 VARIANTS = {
@@ -45,7 +45,7 @@ def main():
     ap.add_argument("--variants", nargs="+", choices=list(VARIANTS), default=list(VARIANTS))
     args = ap.parse_args()
     image_dir, _, reference, gps, truth = load_scene(args.data)
-    base = args.run / "aerosfm"
+    base = args.run / "ziggurat_sfm"
     out_dir = args.run / "multiview"
     out_dir.mkdir(parents=True, exist_ok=True)
     results_path = out_dir / "results.json"

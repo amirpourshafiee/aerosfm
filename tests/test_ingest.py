@@ -2,8 +2,8 @@ import cv2
 import numpy as np
 import pytest
 
-from aerosfm import geodesy, keyframes, telemetry
-from aerosfm.synthetic import _texture
+from ziggurat_sfm import geodesy, keyframes, telemetry
+from ziggurat_sfm.synthetic import _texture
 
 
 def test_ecef_reference_points():

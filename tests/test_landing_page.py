@@ -16,7 +16,7 @@ def test_landing_page_assets_exist():
 def test_readme_shows_the_preview_and_links_to_the_live_demo():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "docs/demo/preview.jpg" in readme
-    assert "amirpourshafiee.github.io/aerosfm" in readme
+    assert "amirpourshafiee.github.io/ziggurat-sfm" in readme
     for img in re.findall(r"\((docs/demo/[^)]+\.jpg)\)", readme):
         assert (ROOT / img).exists(), img
 

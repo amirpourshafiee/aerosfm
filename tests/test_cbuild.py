@@ -2,7 +2,7 @@ import ctypes
 
 import pytest
 
-from aerosfm import cbuild
+from ziggurat_sfm import cbuild
 
 
 def _src(tmp_path):

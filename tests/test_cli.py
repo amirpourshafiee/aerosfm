@@ -1,8 +1,8 @@
 import cv2
 import numpy as np
 
-from aerosfm import cli
-from aerosfm.synthetic import _texture
+from ziggurat_sfm import cli
+from ziggurat_sfm.synthetic import _texture
 
 
 def _video(path, n=90):

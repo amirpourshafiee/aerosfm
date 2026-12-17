@@ -5,9 +5,9 @@ import re
 import numpy as np
 import pytest
 
-from aerosfm import products
-from aerosfm.viewer import export
-from aerosfm.viewer.__main__ import find_inputs, main
+from ziggurat_sfm import products
+from ziggurat_sfm.viewer import export
+from ziggurat_sfm.viewer.__main__ import find_inputs, main
 
 
 def _split(html_path):
@@ -137,7 +137,7 @@ def test_command_finds_a_result_folder_and_writes_the_page(reconstruction, scene
 
 
 def test_the_js_bundle_is_present_and_has_no_remote_loads():
-    from aerosfm.viewer import export as e
+    from ziggurat_sfm.viewer import export as e
 
     js = (e._HERE / "viewer.js").read_text(encoding="utf-8")
     assert len(js) > 100_000 and "sparse_xyz" in js

@@ -59,7 +59,7 @@ def load(source):
     source = pathlib.Path(source)
     if source not in _loaded:
         tag = hashlib.sha1(source.read_bytes()).hexdigest()[:12]
-        cache = pathlib.Path.home() / ".cache" / "aerosfm"
+        cache = pathlib.Path.home() / ".cache" / "ziggurat_sfm"
         cache.mkdir(parents=True, exist_ok=True)
         lib = cache / f"{source.stem}_{tag}.so"
         if not lib.exists():

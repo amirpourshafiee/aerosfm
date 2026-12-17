@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from aerosfm import products
-from aerosfm.viewer.surface import build_heightfield, triangles
+from ziggurat_sfm import products
+from ziggurat_sfm.viewer.surface import build_heightfield, triangles
 
 
 def _scene(seed=0, n=500_000):
@@ -72,7 +72,7 @@ def test_cell_count_is_bounded():
 
 
 def test_export_carries_the_surface(reconstruction, scene, tmp_path):
-    from aerosfm.viewer import export
+    from ziggurat_sfm.viewer import export
     from tests.test_viewer import _array, _split
 
     _, _, work = reconstruction
@@ -97,7 +97,7 @@ def test_browser_builds_the_mesh(reconstruction, scene, tmp_path):
     chrome = shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
     if not chrome:
         pytest.skip("no Chrome or Chromium installed")
-    from aerosfm.viewer import export
+    from ziggurat_sfm.viewer import export
 
     _, _, work = reconstruction
     pts, cols, _ = _scene(n=100_000)
@@ -130,7 +130,7 @@ def test_browser_walk_mode_and_minimap(reconstruction, scene, tmp_path):
     chrome = shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
     if not chrome:
         pytest.skip("no Chrome or Chromium installed")
-    from aerosfm.viewer import export
+    from ziggurat_sfm.viewer import export
 
     _, _, work = reconstruction
     pts, cols, _ = _scene(n=100_000)
@@ -229,7 +229,7 @@ def test_orthophoto_matches_a_known_ground(reconstruction, scene, tmp_path):
     """Build the orthophoto of the synthetic survey on the surface of its own sparse points."""
     import pycolmap
 
-    from aerosfm.viewer.orthophoto import build_orthophoto
+    from ziggurat_sfm.viewer.orthophoto import build_orthophoto
 
     _, _, work = reconstruction
     rec = pycolmap.Reconstruction(str(work / "sparse"))
@@ -265,7 +265,7 @@ def _look_at_camera(eye, target, f=800.0, size=(1000, 1000)):
 
 
 def test_occlusion_hides_the_ground_behind_a_tall_box():
-    from aerosfm.viewer.orthophoto import _visible, _wall_points
+    from ziggurat_sfm.viewer.orthophoto import _visible, _wall_points
 
     xs, ys = np.meshgrid(np.arange(-40, 40.01, 0.25), np.arange(-40, 40.01, 0.25))
     z = np.zeros_like(xs)
@@ -291,7 +291,7 @@ def test_occlusion_hides_the_ground_behind_a_tall_box():
 def test_orthophoto_fills_enclosed_holes_from_the_photos(reconstruction, scene):
     import pycolmap
 
-    from aerosfm.viewer.orthophoto import build_orthophoto
+    from ziggurat_sfm.viewer.orthophoto import build_orthophoto
 
     _, _, work = reconstruction
     rec = pycolmap.Reconstruction(str(work / "sparse"))

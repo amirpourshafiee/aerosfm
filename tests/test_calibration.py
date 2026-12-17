@@ -7,7 +7,7 @@ import numpy as np
 import pycolmap
 import pytest
 
-from aerosfm import cli, mapping, metrics, pipeline, synthetic
+from ziggurat_sfm import cli, mapping, metrics, pipeline, synthetic
 
 W, H = 640, 480
 K_OFF = np.array([[560.0, 0, W / 2 + 20], [0, 560.0, H / 2 + 12], [0, 0, 1]])
