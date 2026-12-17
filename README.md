@@ -4,6 +4,8 @@ Drone photos or video in, a 3D model out: camera poses, a dense point cloud, a s
 a Digital Surface Model (DSM), an orthophoto, and a single page 3D viewer. CPU only, built on
 COLMAP (through pycolmap) with a custom dense stage written in C.
 
+**[Live viewer demo](https://amirpourshafiee.github.io/aerosfm/)** (runs in the browser; press V for first person walk mode).
+
 SfM means structure from motion, GPS Global Positioning System, MVS multi-view stereo.
 Status: working research prototype.
 
@@ -113,5 +115,7 @@ evaluation scripts, `examples/` a no-drone demo, `tests/`, `docs/`.
 
 COLMAP (BSD), LightGlue (Apache 2.0), ALIKED (BSD 3 Clause), Depth Anything V2 Small (Apache
 2.0; larger variants are non commercial), three.js (MIT). SuperPoint weights are non commercial.
-UAVScenes benchmark data is CC BY-NC-SA 4.0: evaluation only, do not ship it. This repository
-does not yet have a licence file; add one before making it public.
+UAVScenes benchmark data is CC BY-NC-SA 4.0: evaluation only, and it is not in this repository.
+The one exception is the reduced AMtown01 demo reconstruction in `docs/demo/`, which is derived from
+that data and stays under CC BY-NC-SA 4.0 with attribution to UAVScenes. The code is MIT licensed
+(see `LICENSE`).
