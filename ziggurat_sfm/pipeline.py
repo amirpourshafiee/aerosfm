@@ -276,10 +276,11 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
         report["turned_up_deg"], report["view_mode"] = 0.0, "georeferenced"
     else:
         report["turned_up_deg"], report["view_mode"] = mapping.orient_up(rec, cfg.view)
-        note = mapping.view_note(cfg.view, report["view_mode"])
-        if note:
-            report["warnings"].append(note)
-            log("[warning] " + note)
+        for note in (mapping.view_note(cfg.view, report["view_mode"]),
+                     mapping.height_note(report["view_mode"], refine_focal)):
+            if note:
+                report["warnings"].append(note)
+                log("[warning] " + note)
     anchor = priors if georeferenced and cfg.gps_bundle_adjustment else None
     if cfg.refine_rounds:
         rec, report["refinement"], free_centre = _refine(

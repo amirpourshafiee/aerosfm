@@ -96,6 +96,12 @@ class _Blob:
         return b"".join(self.parts)
 
 
+def camera_focal(cam):
+    """Focal length in pixels. Models with two focal lengths (OPENCV) give the horizontal one,
+    where pycolmap's Camera.focal_length refuses to answer."""
+    return float(cam.params[cam.focal_length_idxs()[0]])
+
+
 def clean_errors(values, cap=1000.0):
     """Reprojection errors as float32 that are always finite. A point COLMAP never refined can
     carry an infinite or astronomically large error, which made the metadata invalid JSON (the
@@ -177,7 +183,7 @@ def build_scene(sparse_dir, images_dir=None, dense_ply=None, max_dense=1_200_000
         centre_cam = -rot.T @ np.asarray(pose.translation, np.float64)
         entry = {"name": im.name, "centre": (centre_cam - centre).tolist(),
                  "rot": rot.T.reshape(-1).tolist(),                # world from camera, row major
-                 "width": cam.width, "height": cam.height, "focal": float(cam.focal_length)}
+                 "width": cam.width, "height": cam.height, "focal": camera_focal(cam)}
         xy_all = np.array([p.xy for p in im.points2D], np.float64).reshape(-1, 2)
         has = np.array([p.has_point3D() for p in im.points2D], bool)
         tri = np.flatnonzero(has)

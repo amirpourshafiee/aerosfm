@@ -82,14 +82,36 @@ All tables, tests that did not help (learned features, ORB, depth prior, subpixe
 - Needs overlapping photos of a textured, static scene. Water, fog and uniform roofs leave holes.
 - Heights follow the GPS: a half metre GPS height error moves the model half a metre. Use RTK
   (Real Time Kinematic) GPS or ground control points for survey work.
-- No rolling shutter model. One camera per run.
+- No rolling shutter model (COLMAP has none), and drone video has rolling shutter: expect residual
+  error on fast flights. Fly slowly, or use stills with a mechanical or global shutter. One camera
+  per run.
 - A single straight-down flight can have its focal length, and so its heights, off by about
-  2 percent without a warning. See `--camera`.
+  2 percent without a warning, so any height from one needs that caveat. The run now says so in
+  its warnings. Calibrate the lens once (below) and pass it with `--camera` for survey use.
+- The default lens model, `RADIAL`, has no tangential terms and one focal length. For wide angle or
+  action camera footage try `--camera-model OPENCV` and compare the reprojection errors in the
+  report before trusting `RADIAL`.
 - Dense stereo runs on the CPU. Bright, textureless roofs come out with holes.
 - The surface is a height map (no walls or overhangs), the shape prior is a heuristic, and the
   orthophoto's occlusion test works on the height grid (overhangs count as solid).
 - Tested on 80 image subsets of three-plus flights from one drone and camera. Nothing has been
   tried on thousands of images, and the viewer only in headless Chrome.
+
+## Calibrating a lens once
+
+Print a checkerboard on a flat, rigid surface and count its inner corners (a board of 10 by 7
+squares has 9 by 6 inner corners). Photograph it, or film it, at the resolution you will fly at,
+from 15 or more angles with the corners reaching the frame edges. Then:
+
+```
+ziggurat-sfm-calibrate board_photos/ --board 9x6 --model OPENCV --out mavic.json
+ziggurat-sfm flight.mp4 --camera mavic.json
+```
+
+It uses Zhang's method (OpenCV `calibrateCamera`), prints the reprojection error and field of
+view, and writes the same JSON as `sfm/camera.json`. Add `--compare runs/x/sfm/camera.json` to see
+how far a self-calibrated focal length is from the measured one. The calibration is only valid at
+the resolution it was shot at. `--camera` needs the incremental mapper.
 
 ## Documentation
 

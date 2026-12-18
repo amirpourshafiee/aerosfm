@@ -115,6 +115,17 @@ def view_note(requested, mode):
     return None
 
 
+def height_note(mode, focal_refined):
+    """A caution for heights from a straight down flight whose focal length was solved from the
+    flight itself. The focal length and the heights trade off, and the guard on the tilt spread
+    can miss an error of about 2 percent, so a height here is good to a few percent at best."""
+    if mode == "nadir" and focal_refined:
+        return ("heights from a single straight down flight rest on a focal length solved from the "
+                "flight itself, which can be off by 2 percent or more without any warning. Measure "
+                "the lens once with ziggurat-sfm-calibrate and pass it with --camera for survey use.")
+    return None
+
+
 def _dominant_plane(rec):
     """(normal, point on it, fraction of the sparse points on it) of the largest plane."""
     from .ground import fit_plane

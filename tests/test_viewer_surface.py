@@ -376,3 +376,12 @@ def test_infinite_point_errors_do_not_break_the_page_metadata():
     e = clean_errors([0.5, np.inf, 1e39, np.nan, -1.0])
     assert np.isfinite(e).all() and e.max() <= 1000.0 and e.min() >= 0.0
     json.dumps({"mean_error": float(e.mean())}, allow_nan=False)      # valid JSON
+
+
+def test_camera_focal_reads_models_with_one_and_two_focal_lengths():
+    import pycolmap
+    from ziggurat_sfm.viewer.export import camera_focal
+    radial = pycolmap.Camera(model="RADIAL", width=64, height=48, params=[50, 32, 24, 0, 0], camera_id=1)
+    opencv = pycolmap.Camera(model="OPENCV", width=64, height=48,
+                             params=[50, 52, 32, 24, 0, 0, 0, 0], camera_id=2)
+    assert camera_focal(radial) == 50 and camera_focal(opencv) == 50

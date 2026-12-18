@@ -22,6 +22,7 @@ test = ["pytest"]
 ziggurat-sfm = "ziggurat_sfm.cli:main"
 ziggurat-sfm-view = "ziggurat_sfm.viewer.__main__:main"
 ziggurat-sfm-run = "ziggurat_sfm.run:main"
+ziggurat-sfm-calibrate = "ziggurat_sfm.calibrate:main"
 
 [tool.setuptools]
 packages = ["ziggurat_sfm", "ziggurat_sfm.dense", "ziggurat_sfm.viewer"]

@@ -93,6 +93,10 @@ def build_parser():
     ap.add_argument("--camera", type=pathlib.Path, metavar="CAMERA_JSON",
                     help="calibration to hold fixed: the sfm/camera.json of an earlier "
                          "flight with the same camera and resolution")
+    ap.add_argument("--camera-model", choices=("RADIAL", "OPENCV"), default="RADIAL",
+                    help="lens model solved from the images. OPENCV adds tangential terms and a "
+                         "second focal length, which wide angle and action camera footage may "
+                         "need; compare the reprojection error of the two. Ignored with --camera")
     ap.add_argument("--learned", action="store_true",
                     help="add ALIKED + LightGlue matches (needs the 'learned' extra)")
     ap.add_argument("--mapper", choices=("auto", "incremental", "global"), default="auto",
@@ -173,6 +177,11 @@ def main(argv=None):
             hfov = lens.video_hfov(args.source, im.width, im.height)
         if hfov:
             print(f"[lens] the video says it is a {hfov:.0f} degree lens; pass --hfov to override")
+    cfg.camera_model = args.camera_model
+    if pathlib.Path(args.source).is_file() and pathlib.Path(args.source).suffix.lower() in (
+            ".mp4", ".mov", ".m4v", ".avi", ".mkv"):
+        print("[warn] video frames come from a rolling shutter sensor, which COLMAP does not model: "
+              "expect residual error on fast flights, and keep the speed low or the shutter fast")
     if hfov:
         cfg.focal_px = focal_from_hfov(image_dir / names[0], hfov)
     if args.camera:

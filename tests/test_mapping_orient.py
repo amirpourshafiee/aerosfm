@@ -149,3 +149,10 @@ def test_view_note_only_cautions_when_auto_picked_nadir():
     assert mapping.view_note("nadir", "nadir") is None
     assert mapping.view_note("auto", "oblique") is None
     assert mapping.view_note("auto", "upright") is None
+
+
+def test_height_note_only_for_a_nadir_flight_that_solved_its_own_focal_length():
+    from ziggurat_sfm import mapping
+    assert "ziggurat-sfm-calibrate" in mapping.height_note("nadir", True)
+    assert mapping.height_note("nadir", False) is None          # a held or calibrated lens
+    assert mapping.height_note("oblique", True) is None
