@@ -67,6 +67,10 @@ def build_parser():
                     help="keyframe spacing as a fraction of image width")
     ap.add_argument("--gps-sigma", type=float, nargs=2, default=(2.0, 4.0),
                     metavar=("HORIZ", "VERT"), help="GPS accuracy in meters (RTK: 0.03 0.05)")
+    ap.add_argument("--view", choices=("auto", "nadir", "upright"), default="auto",
+                    help="how to find which way is up when there is no GPS: nadir (cameras look "
+                    "straight down), upright (side-on, street level or oblique, cameras held the "
+                    "right way up), or auto (default; a wall seen face-on needs upright)")
     ap.add_argument("--max-image-size", type=int, default=1600)
     ap.add_argument("--ba-ratio", type=float, default=1.5, metavar="R",
                     help="mapping runs a full bundle adjustment each time the model grows by "
@@ -146,7 +150,7 @@ def main(argv=None):
     print(f"[input] {len(names)} frames, {len(priors)} with GPS")
     if not priors:
         print("[warn] no GPS: the model will have arbitrary scale and orientation")
-    cfg = pipeline.Config(max_image_size=args.max_image_size, gps_sigma=tuple(args.gps_sigma),
+    cfg = pipeline.Config(view=args.view, max_image_size=args.max_image_size, gps_sigma=tuple(args.gps_sigma),
                           mapper=args.mapper, subpixel=args.subpixel,
                           sift_first_octave=0 if args.fast_sift else -1,
                           ba_global_ratio=args.ba_ratio)

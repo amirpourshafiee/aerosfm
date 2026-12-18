@@ -325,3 +325,29 @@ def test_hole_reach_radius_is_capped_for_unscaled_models():
     assert _reach_radius(15.0, 0.02) == 64                        # arbitrary scale: capped, not 750
     assert _reach_radius(15.0, 1e-4) == 64
     assert _reach_radius(0.1, 1.0) == 1
+
+
+def test_oblique_photo_with_sky_still_colours_the_ground():
+    from ziggurat_sfm.viewer.orthophoto import _footprint
+
+    C = np.array([0.0, 0.0, 10.0])
+    args = (C, 0.0, np.zeros(3), -50.0, 50.0, 0.5, 200, 200)
+    down = [np.array([x, y, -1.0]) for x in (-0.3, 0.3) for y in (-0.3, 0.3)]
+    c0, c1, r0, r1 = _footprint(down, *args)
+    assert 0 < c1 - c0 < 200                                       # nadir: a bounded footprint
+    oblique = [np.array([1.0, y, -0.3 if y > 0 else 0.2]) for y in (-0.3, 0.3)] * 2
+    assert _footprint(oblique, *args) == (0, 200, 0, 200)           # sky in view: whole raster
+    assert _footprint([np.array([1.0, 0.0, 0.5])] * 4, *args) is None   # looks up: skipped
+
+
+def test_side_on_models_open_on_the_dense_cloud(tmp_path):
+    import json
+
+    from ziggurat_sfm.viewer.export import OPEN_ON_DENSE, view_mode
+
+    sparse = tmp_path / "sfm" / "sparse"
+    sparse.mkdir(parents=True)
+    assert view_mode(sparse) is None                               # no report: leave the defaults
+    (tmp_path / "sfm" / "report.json").write_text(json.dumps({"view_mode": "upright"}))
+    assert view_mode(sparse) == "upright"
+    assert "l-surface" in OPEN_ON_DENSE and "l-dense" in OPEN_ON_DENSE

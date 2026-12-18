@@ -27,6 +27,7 @@ class Config:
     mapper: str = "incremental"          # or "global" (faster, less accurate)
     self_calibrate: bool = True          # also solve for the optical centre
     min_heading_spread: float = 0.3      # below this it is not observable
+    view: str = "auto"                   # camera geometry without GPS: auto, nadir or upright
     focal_px: float = None               # known focal length, if any
     camera_params: tuple = None          # full calibration for camera_model, held fixed
     min_tilt_spread: float = 1.5         # degrees; below, focal is not observable
@@ -212,7 +213,10 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
     start = time.time()
     georeferenced = bool(priors) and mapping.georeference(rec, priors)
     report["georeferenced"] = georeferenced
-    report["turned_up_deg"] = 0.0 if georeferenced else mapping.orient_up(rec)
+    if georeferenced:
+        report["turned_up_deg"], report["view_mode"] = 0.0, "georeferenced"
+    else:
+        report["turned_up_deg"], report["view_mode"] = mapping.orient_up(rec, cfg.view)
     anchor = priors if georeferenced and cfg.gps_bundle_adjustment else None
     if cfg.refine_rounds:
         rec, report["refinement"], free_centre = _refine(

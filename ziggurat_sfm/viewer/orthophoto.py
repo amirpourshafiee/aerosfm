@@ -25,6 +25,23 @@ import cv2
 import numpy as np
 
 
+def _footprint(rays, C, zmed, centre, xmin, ymax, px, W, H):
+    """Raster window (c0, c1, r0, r1) a photo can colour. When every corner ray meets the ground
+    plane it is their bounding box. An oblique photo has sky in it, some rays never meet the
+    ground, the footprint is unbounded and the window is the whole raster (the projection test
+    picks the pixels). None when no ray points down."""
+    hits = [C + ((zmed - C[2]) / r[2]) * r for r in rays if r[2] < -1e-6]
+    if not hits:
+        return None
+    if len(hits) < len(rays):
+        return 0, W, 0, H
+    pts = np.array(hits) - centre
+    return (max(int(np.floor((pts[:, 0].min() - xmin) / px)) - 2, 0),
+            min(int(np.ceil((pts[:, 0].max() - xmin) / px)) + 2, W),
+            max(int(np.floor((ymax - pts[:, 1].max()) / px)) - 2, 0),
+            min(int(np.ceil((ymax - pts[:, 1].min()) / px)) + 2, H))
+
+
 def _project(cam, pts):
     """Pixel coordinates of camera frame points (n, 3) for the common COLMAP models. Points
     behind the camera give NaN."""
@@ -208,20 +225,10 @@ def build_orthophoto(rec, field, centre, images_dir, max_side=3072, power=6.0, l
         for c in corners:
             ray = np.append(np.asarray(cam.cam_from_img(c)), 1.0) if np.size(cam.cam_from_img(c)) == 2 else np.asarray(cam.cam_from_img(c))
             rays.append(R.T @ ray)
-        pts_f = []
-        for r in rays:
-            if r[2] >= -1e-6:
-                pts_f = None
-                break
-            s = (zmed - C[2]) / r[2]
-            pts_f.append(C + s * r)
-        if pts_f is None:
-            continue                                            # camera not looking down
-        pts_f = np.array(pts_f) - centre
-        c0 = max(int(np.floor((pts_f[:, 0].min() - xmin) / px)) - 2, 0)
-        c1 = min(int(np.ceil((pts_f[:, 0].max() - xmin) / px)) + 2, W)
-        r0 = max(int(np.floor((ymax - pts_f[:, 1].max()) / px)) - 2, 0)
-        r1 = min(int(np.ceil((ymax - pts_f[:, 1].min()) / px)) + 2, H)
+        box = _footprint(rays, C, zmed, centre, xmin, ymax, px, W, H)
+        if box is None:
+            continue                                            # camera looks up
+        c0, c1, r0, r1 = box
         if c1 <= c0 or r1 <= r0:
             continue
         sl = (slice(r0, r1), slice(c0, c1))
@@ -229,7 +236,7 @@ def build_orthophoto(rec, field, centre, images_dir, max_side=3072, power=6.0, l
         pc = (R @ P.T).T + t
         u, v = _project(cam, pc)
         u, v = u * sx, v * sy
-        good = np.isfinite(u) & (u >= 1) & (u < img.shape[1] - 2) & (v >= 1) & (v < img.shape[0] - 2)
+        good = (pc[:, 2] > 0) & np.isfinite(u) & (u >= 1) & (u < img.shape[1] - 2) & (v >= 1) & (v < img.shape[0] - 2)
         if not good.any():
             continue
         to_cam = C - P

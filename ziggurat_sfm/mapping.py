@@ -66,36 +66,80 @@ def georeference(rec, priors):
     return True
 
 
-def orient_up(rec):
-    """Without GPS the model keeps the frame of the first camera, so z points where that camera
-    looks: for a survey looking straight down the ground is at +z and the model is upside down,
-    and everything that assumes z up (the surface, the orthophoto, the viewer) breaks. Rotate the
-    model, by the smallest rotation, so the cameras' mean viewing direction points down (-z).
-    Returns the angle turned in degrees (0 when it was already the right way up)."""
-    dirs = []
+def _plane_normal(rec, max_points=5000):
+    """Unit normal of the best-fit plane through the sparse points and how flat they are
+    (smallest over middle singular value; 0 is a perfect plane). (None, 1.0) without points."""
+    pts = np.array([p.xyz for p in rec.points3D.values()], float) if len(rec.points3D) else None
+    if pts is None or len(pts) < 20:
+        return None, 1.0
+    if len(pts) > max_points:
+        pts = pts[np.random.default_rng(0).choice(len(pts), max_points, replace=False)]
+    lo, hi = np.percentile(pts, [5, 95], axis=0)             # drop stray far points
+    pts = pts[np.all((pts >= lo) & (pts <= hi), axis=1)]
+    if len(pts) < 20:
+        return None, 1.0
+    _, sv, vt = np.linalg.svd(pts - pts.mean(axis=0), full_matrices=False)
+    return vt[2], float(sv[2] / max(sv[1], 1e-12))
+
+
+def estimate_up(rec, view="auto"):
+    """World direction that is up, and the mode used, for a model with no GPS or gravity.
+    nadir: the cameras look straight down at the ground, so up is opposite to the mean viewing
+    direction. upright: the cameras are held the right way up (side-on, street level, oblique), so
+    up is the mean image-up direction. auto: a flat scene seen within 25 degrees of its normal is
+    nadir; a flat scene seen at a steeper angle is oblique and up is the plane normal on the side
+    of the image-up direction; anything not flat is upright. A flat wall seen face-on looks the
+    same as a nadir survey, so pass view="upright" for those."""
+    views, ups = [], []
     for im in rec.images.values():
         if im.has_pose:
-            dirs.append(np.asarray(im.cam_from_world().rotation.matrix()).T @ np.array([0.0, 0.0, 1.0]))
-    if not dirs:
-        return 0.0
-    d = np.mean(dirs, axis=0)
-    n = np.linalg.norm(d)
-    if n < 1e-9:
-        return 0.0
-    d /= n
-    target = np.array([0.0, 0.0, -1.0])
-    c = float(np.clip(d @ target, -1.0, 1.0))
+            R = np.asarray(im.cam_from_world().rotation.matrix())
+            views.append(R.T @ np.array([0.0, 0.0, 1.0]))
+            ups.append(R.T @ np.array([0.0, -1.0, 0.0]))
+    if not views:
+        return None, view
+    d = np.mean(views, axis=0)
+    u = np.mean(ups, axis=0)
+    d = d / max(np.linalg.norm(d), 1e-12)
+    un = np.linalg.norm(u)
+    u = u / un if un > 1e-9 else None
+    if view == "nadir" or (view == "auto" and not hasattr(rec, "points3D")):
+        return -d, "nadir"
+    if view == "upright":
+        return (u if u is not None else -d), "upright"
+    n, flat = _plane_normal(rec)
+    if n is None:
+        return -d, "nadir"
+    if flat < 0.35:
+        tilt = np.degrees(np.arccos(min(abs(n @ d), 1.0)))
+        if tilt < 25.0 or u is None:
+            return -d, "nadir"
+        return (n if n @ u >= 0 else -n), "oblique"
+    return (u if u is not None else -d), "upright"
+
+
+def orient_up(rec, view="auto"):
+    """Without GPS the model keeps the frame of the first camera, so z points where that camera
+    looks and everything that assumes z up (the surface, the orthophoto, the viewer) breaks.
+    Rotate the model, by the smallest rotation, so estimate_up's direction becomes +z.
+    Returns (angle turned in degrees, mode used); the angle is 0 when it was already right."""
+    up, mode = estimate_up(rec, view)
+    if up is None:
+        return 0.0, mode
+    up = up / np.linalg.norm(up)
+    target = np.array([0.0, 0.0, 1.0])
+    c = float(np.clip(up @ target, -1.0, 1.0))
     angle = float(np.degrees(np.arccos(c)))
     if angle < 1.0:
-        return 0.0
-    axis = np.cross(d, target)
+        return 0.0, mode
+    axis = np.cross(up, target)
     if np.linalg.norm(axis) < 1e-9:                       # exactly upside down: turn about x
         axis = np.array([1.0, 0.0, 0.0])
     axis /= np.linalg.norm(axis)
     K = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
     R = np.eye(3) + np.sin(np.radians(angle)) * K + (1 - c) * (K @ K)
     rec.transform(pycolmap.Sim3d(1.0, pycolmap.Rotation3d(R), np.zeros(3)))
-    return angle
+    return angle, mode
 
 
 def write_pose_priors(db_path, priors, sigma):

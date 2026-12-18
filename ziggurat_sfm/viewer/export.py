@@ -201,12 +201,29 @@ def build_scene(sparse_dir, images_dir=None, dense_ply=None, max_dense=1_200_000
     return meta, blob.bytes()
 
 
+def view_mode(sparse_dir):
+    """How the pipeline oriented the model (nadir, oblique, upright, georeferenced), or None."""
+    try:
+        report = json.loads((pathlib.Path(sparse_dir).parent / "report.json").read_text())
+        return report.get("view_mode")
+    except (OSError, ValueError):
+        return None
+
+
+# A height map cannot hold walls: for side-on footage the dense cloud is the better first view.
+OPEN_ON_DENSE = ("(()=>{const s=document.getElementById('l-surface'),d=document.getElementById('l-dense');"
+                 "if(s&&d&&!s.disabled&&!d.disabled){s.checked=false;s.dispatchEvent(new Event('change'));"
+                 "d.checked=true;d.dispatchEvent(new Event('change'));}})();")
+
+
 def write_viewer(out_path, sparse_dir, **kwargs):
     """Writes the HTML file and returns its path."""
     meta, blob = build_scene(sparse_dir, **kwargs)
     template = (_HERE / "template.html").read_text(encoding="utf-8")
     script = (_HERE / "viewer.js").read_text(encoding="utf-8")
     style = (_HERE / "viewer.css").read_text(encoding="utf-8")
+    if view_mode(sparse_dir) == "upright":
+        script += "\n" + OPEN_ON_DENSE
     meta_json = json.dumps(meta, separators=(",", ":")).replace("</", "<\\/")
     html = (template.replace("/*STYLE*/", style)
             .replace("<!--META-->", meta_json)
