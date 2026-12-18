@@ -105,6 +105,16 @@ def estimate_up(rec, view="auto"):
     return (u if u is not None else -d), "upright"
 
 
+def view_note(requested, mode):
+    """A caution when the automatic choice cannot be told from the other one, else None. A flat
+    wall seen face-on and a nadir survey look the same to the geometry, so the model may be
+    turned the wrong way up when auto picks nadir."""
+    if requested == "auto" and mode == "nadir":
+        return ("the view was guessed as nadir (looking straight down). A flat wall seen face-on looks "
+                "the same; if this is not an aerial survey, rerun with --view upright.")
+    return None
+
+
 def _dominant_plane(rec):
     """(normal, point on it, fraction of the sparse points on it) of the largest plane."""
     from .ground import fit_plane

@@ -141,3 +141,11 @@ def test_view_option_overrides_auto():
     pts = np.c_[rng.uniform(-50, 50, 400), rng.uniform(-50, 50, 400), rng.normal(0, 0.1, 400)]
     rec = _scene(pts, [_upright_cam((0.02 * k, 0.01, -1)) for k in (-1, 0, 1)])
     assert mapping.estimate_up(rec, "upright")[1] == "upright"
+
+
+def test_view_note_only_cautions_when_auto_picked_nadir():
+    from ziggurat_sfm import mapping
+    assert "--view upright" in mapping.view_note("auto", "nadir")
+    assert mapping.view_note("nadir", "nadir") is None
+    assert mapping.view_note("auto", "oblique") is None
+    assert mapping.view_note("auto", "upright") is None
