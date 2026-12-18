@@ -66,22 +66,6 @@ def georeference(rec, priors):
     return True
 
 
-def _plane_normal(rec, max_points=5000):
-    """Unit normal of the best-fit plane through the sparse points and how flat they are
-    (smallest over middle singular value; 0 is a perfect plane). (None, 1.0) without points."""
-    pts = np.array([p.xyz for p in rec.points3D.values()], float) if len(rec.points3D) else None
-    if pts is None or len(pts) < 20:
-        return None, 1.0
-    if len(pts) > max_points:
-        pts = pts[np.random.default_rng(0).choice(len(pts), max_points, replace=False)]
-    lo, hi = np.percentile(pts, [5, 95], axis=0)             # drop stray far points
-    pts = pts[np.all((pts >= lo) & (pts <= hi), axis=1)]
-    if len(pts) < 20:
-        return None, 1.0
-    _, sv, vt = np.linalg.svd(pts - pts.mean(axis=0), full_matrices=False)
-    return vt[2], float(sv[2] / max(sv[1], 1e-12))
-
-
 def estimate_up(rec, view="auto"):
     """World direction that is up, and the mode used, for a model with no GPS or gravity.
     nadir: the cameras look straight down at the ground, so up is opposite to the mean viewing
@@ -107,15 +91,37 @@ def estimate_up(rec, view="auto"):
         return -d, "nadir"
     if view == "upright":
         return (u if u is not None else -d), "upright"
-    n, flat = _plane_normal(rec)
+    n, a0, frac = _dominant_plane(rec)
     if n is None:
         return -d, "nadir"
-    if flat < 0.35:
+    if frac >= 0.2:                                         # a plane holds a fifth of the points
         tilt = np.degrees(np.arccos(min(abs(n @ d), 1.0)))
         if tilt < 25.0 or u is None:
             return -d, "nadir"
-        return (n if n @ u >= 0 else -n), "oblique"
+        side = _camera_side(rec, n, a0)                     # the cameras are above the ground
+        if side == 0.0:
+            side = n @ u
+        return (n if side >= 0 else -n), "oblique"
     return (u if u is not None else -d), "upright"
+
+
+def _dominant_plane(rec):
+    """(normal, point on it, fraction of the sparse points on it) of the largest plane."""
+    from .ground import fit_plane
+    if not len(rec.points3D):
+        return None, None, 0.0
+    pts = np.array([p.xyz for p in rec.points3D.values()], float)
+    return fit_plane(pts, iterations=200, sample=20000)
+
+
+def _camera_side(rec, n, a0):
+    """Mean signed height of the camera centres over the plane (0.0 when they are unknown)."""
+    try:
+        C = [-(np.asarray(im.cam_from_world().rotation.matrix()).T @ np.asarray(im.cam_from_world().translation))
+             for im in rec.images.values() if im.has_pose]
+        return float(np.mean([(c - a0) @ n for c in C]))
+    except (AttributeError, TypeError):
+        return 0.0
 
 
 def orient_up(rec, view="auto"):

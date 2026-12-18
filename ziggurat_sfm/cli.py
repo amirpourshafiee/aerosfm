@@ -106,6 +106,11 @@ def build_parser():
                     help="keep moving objects (cars, people) out of the dense cloud, found from "
                     "optical flow that disagrees with the camera poses; it cannot catch "
                     "objects moving along the camera's own direction of travel")
+    ap.add_argument("--snap-ground", action="store_true",
+                    help="put the dense points that lie near the scene's dominant plane (the "
+                    "road or ground) exactly on it; a flat road otherwise comes out as several "
+                    "sheets a few centimetres apart (also flattens curbs and low objects "
+                    "within 1 percent of the scene's extent of the plane)")
     ap.add_argument("--dense-size", type=int, default=800)
     ap.add_argument("--dense-iterations", type=int, default=None, choices=range(1, 9),
                     metavar="N", help="full size PatchMatch iterations for dense stereo (default "
@@ -209,6 +214,15 @@ def main(argv=None):
         if not len(points):
             print("error: dense stereo produced no consistent points", file=sys.stderr)
             return 1
+        if args.snap_ground:
+            from . import ground
+            tol = ground.default_tolerance(points)
+            n, a0, frac = ground.fit_plane(points, tolerance=tol)
+            if n is None or frac < 0.2:
+                print("[ground] no dominant plane found, points left as they are")
+            else:
+                points, moved = ground.snap_to_plane(points, n, a0, tol)
+                print(f"[ground] {moved} of {len(points)} points snapped to the dominant plane")
         meta = products.write_products(args.out / "map", points, colors, origin=origin)
         print(f"[products] {meta['points']} points, {meta['cell_m']:.2f} m cells")
     if not args.no_viewer:
