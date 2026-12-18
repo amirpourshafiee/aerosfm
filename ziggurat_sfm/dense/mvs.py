@@ -272,9 +272,10 @@ def _backproject(view, u, v, z):
     return (cam - view["t"]) @ view["R"]
 
 
-def fuse(views, maps, min_consistent=2, max_reproj=1.5, max_rel_depth=0.01):
+def fuse(views, maps, min_consistent=2, max_reproj=1.5, max_rel_depth=0.01, exclude=None):
     """Keep a pixel only if at least min_consistent other depth maps agree with
-    it. Returns (points (N, 3), colors (N, 3) RGB, per image accepted masks)."""
+    it. exclude maps an image id to a boolean mask of pixels that must not become points
+    (moving objects). Returns (points (N, 3), colors (N, 3) RGB, per image accepted masks)."""
     used = {i: np.zeros(m["depth"].shape, bool) for i, m in maps.items()}
     accepted, points, colors = {}, [], []
     for i, m in maps.items():
@@ -312,6 +313,8 @@ def fuse(views, maps, min_consistent=2, max_reproj=1.5, max_rel_depth=0.01):
             total[k] += Y[good]
             matched.append((j, k, u[k], v[k]))
         keep = count >= min(min_consistent, max(len(m["sources"]), 1))
+        if exclude is not None and i in exclude:
+            keep &= ~exclude[i][v0, u0]
         mask = np.zeros(depth.shape, bool)
         mask[v0[keep], u0[keep]] = True
         accepted[i] = mask

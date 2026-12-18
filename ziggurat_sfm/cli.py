@@ -102,6 +102,10 @@ def build_parser():
     ap.add_argument("--no-viewer", action="store_true",
                     help="do not write viewer.html (the interactive 3D viewer)")
     ap.add_argument("--dense", action="store_true", help="dense cloud, DSM and orthophoto")
+    ap.add_argument("--mask-moving", action="store_true",
+                    help="keep moving objects (cars, people) out of the dense cloud, found from "
+                    "optical flow that disagrees with the camera poses; it cannot catch "
+                    "objects moving along the camera's own direction of travel")
     ap.add_argument("--dense-size", type=int, default=800)
     ap.add_argument("--dense-iterations", type=int, default=None, choices=range(1, 9),
                     metavar="N", help="full size PatchMatch iterations for dense stereo (default "
@@ -197,7 +201,11 @@ def main(argv=None):
                                      geometric=not args.single_pass, iterations=iterations,
                                      coarse_levels=coarse,
                                      geometric_iterations=iterations if coarse else None)
-        points, colors, _ = mvs.fuse(views, maps)
+        exclude = None
+        if args.mask_moving:
+            from . import dynamic
+            exclude = dynamic.moving_masks(views, log=print)
+        points, colors, _ = mvs.fuse(views, maps, exclude=exclude)
         if not len(points):
             print("error: dense stereo produced no consistent points", file=sys.stderr)
             return 1
