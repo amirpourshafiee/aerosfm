@@ -95,7 +95,9 @@ def build_parser():
                          "flight with the same camera and resolution")
     ap.add_argument("--learned", action="store_true",
                     help="add ALIKED + LightGlue matches (needs the 'learned' extra)")
-    ap.add_argument("--mapper", choices=("incremental", "global"), default="incremental")
+    ap.add_argument("--mapper", choices=("auto", "incremental", "global"), default="auto",
+                    help="auto (default): global without GPS, where the incremental mapper can drift "
+                    "on a long forward flight, incremental with GPS")
     ap.add_argument("--subpixel", action="store_true", help="align keypoint patches")
     ap.add_argument("--undistort", action="store_true",
                     help="export pinhole images and poses (input for 3D Gaussian Splatting)")
@@ -166,7 +168,7 @@ def main(argv=None):
     if args.hfov:
         cfg.focal_px = focal_from_hfov(image_dir / names[0], args.hfov)
     if args.camera:
-        if args.mapper != "incremental":
+        if args.mapper == "global":
             print("error: --camera needs the incremental mapper", file=sys.stderr)
             return 2
         try:

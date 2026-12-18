@@ -24,7 +24,7 @@ class Config:
     ba_global_ratio: float = 1.5         # incremental mapper: full adjustment each time the model grows this much (COLMAP: 1.1)
     sequential_window: int = 4
     spatial_neighbors: int = 8
-    mapper: str = "incremental"          # or "global" (faster, less accurate)
+    mapper: str = "incremental"          # or "global", or "auto" (global without GPS, else incremental)
     self_calibrate: bool = True          # also solve for the optical centre
     min_heading_spread: float = 0.3      # below this it is not observable
     view: str = "auto"                   # camera geometry without GPS: auto, nadir or upright
@@ -159,6 +159,21 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
     """Returns (pycolmap.Reconstruction, report dict). names are in capture
     order; priors maps name to an ENU position in meters."""
     cfg = cfg or Config()
+    if cfg.mapper == "auto":
+        # Without GPS the incremental mapper can drift badly on a long forward flight (on a
+        # straight video the camera pitch crept 54 degrees and the path stopped advancing); the
+        # global mapper's rotation averaging held it at 0 degrees of creep. GPS anchors the
+        # incremental mapper, and a calibrated camera needs it.
+        first = "global" if not priors and cfg.camera_params is None else "incremental"
+        try:
+            return reconstruct(image_dir, names, work_dir, priors,
+                               dataclasses.replace(cfg, mapper=first), cache, log)
+        except RuntimeError as err:
+            if first != "global":
+                raise
+            log(f"[mapping] the global mapper failed ({err}); trying the incremental mapper")
+            return reconstruct(image_dir, names, work_dir, priors,
+                               dataclasses.replace(cfg, mapper="incremental"), cache, log)
     if cfg.camera_params is not None and cfg.mapper != "incremental":
         raise ValueError("camera_params is only supported by the incremental mapper")
     priors = dict(priors or {})

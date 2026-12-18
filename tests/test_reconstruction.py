@@ -92,3 +92,33 @@ def test_unknown_mapper_is_rejected(scene, tmp_path):
     with pytest.raises(ValueError, match="unknown mapper"):
         pipeline._map(tmp_path / "database.db", scene["dir"], tmp_path,
                       pipeline.Config(mapper="magic"), print)
+
+
+def _auto_calls(monkeypatch, priors, fail_global=False, camera_params=None):
+    calls, original = [], pipeline.reconstruct
+
+    def fake(image_dir, names, work_dir, priors=None, cfg=None, cache=None, log=print):
+        if cfg.mapper == "auto":
+            return original(image_dir, names, work_dir, priors, cfg, cache, log)
+        calls.append(cfg.mapper)
+        if cfg.mapper == "global" and fail_global:
+            raise RuntimeError("reconstruction failed: no model could be built")
+        return "rec", {}
+
+    monkeypatch.setattr(pipeline, "reconstruct", fake)
+    cfg = pipeline.Config(mapper="auto", camera_params=camera_params)
+    pipeline.reconstruct(".", ["a"], ".", priors, cfg, None, lambda *_: None)
+    return calls
+
+
+def test_auto_mapper_is_global_without_gps(monkeypatch):
+    assert _auto_calls(monkeypatch, {}) == ["global"]
+
+
+def test_auto_mapper_is_incremental_with_gps_or_a_fixed_camera(monkeypatch):
+    assert _auto_calls(monkeypatch, {"a": [0, 0, 0]}) == ["incremental"]
+    assert _auto_calls(monkeypatch, {}, camera_params=(1.0, 0, 0, 0, 0)) == ["incremental"]
+
+
+def test_auto_mapper_falls_back_to_incremental_when_global_fails(monkeypatch):
+    assert _auto_calls(monkeypatch, {}, fail_global=True) == ["global", "incremental"]
