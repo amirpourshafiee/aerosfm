@@ -919,3 +919,26 @@ was swept. Same 80 photos, no GPS, global mapper, one run each.
   per image, so it stays linear for long flights.
 - 32 was the largest value tried. It was chosen after seeing AMtown01, so the other two scenes
   are the fairer check, and they show no gain.
+
+### Retriangulating after the global mapper (now the default without GPS)
+
+AMvalley01 stayed behind COLMAP tuned with no GPS (ATE 0.44 m against 0.18 m), and the
+incremental mapper had reached 0.18 m there. One change at a time on AMvalley01, no GPS, 32
+retrieval pairs, global mapper, one run each:
+
+| Change | AUC@5 | ATE | Seconds |
+|---|---|---|---|
+| none (previous default) | 86.6 | 0.44 m | 482 |
+| four refinement rounds instead of two | 87.0 | 0.38 m | 364 |
+| optical centre held at the image centre | 52.3 | 4.58 m | 337 |
+| **points rebuilt from the final poses (retriangulate)** | **88.1** | **0.18 m** | 498 |
+
+Retriangulation on the other two scenes: AMtown01 AUC@5 93.3 to 93.0 and ATE 0.39 to 0.37 m,
+HKisland01 91.7 to 91.4 and 0.23 to 0.22 m. Those are ties. So retriangulation is on for the
+global mapper when it is chosen automatically (no GPS), and off elsewhere; it was not tested
+with GPS. AMvalley01 now matches COLMAP tuned (88.1 AUC@5, 0.18 m).
+
+The likely reason, not shown: the global mapper triangulates its points before the poses are
+final, so a flat, high altitude scene such as AMvalley01 keeps points built from rough poses
+and the adjustment never sees them fixed. Holding the optical centre fixed is not an option: it
+reproduces stock COLMAP's failure (52.3 AUC@5).

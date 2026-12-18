@@ -16,3 +16,11 @@ def test_without_gps_each_image_gets_retrieval_neighbours_from_the_config(monkey
     assert len(many) > 2 * len(few) / 1.5
     assert all(sum(i in p for p in many) >= 30 for i in range(n))
     assert pipeline.Config().retrieval_neighbors == 32
+
+
+def test_the_automatic_global_attempt_retriangulates_and_the_incremental_one_does_not():
+    cfg = pipeline.Config()
+    assert pipeline._first_attempt(cfg, "global").retriangulate is True
+    assert pipeline._first_attempt(cfg, "global").mapper == "global"
+    assert pipeline._first_attempt(cfg, "incremental").retriangulate is False
+    assert pipeline._first_attempt(pipeline.Config(retriangulate=True), "incremental").retriangulate is True

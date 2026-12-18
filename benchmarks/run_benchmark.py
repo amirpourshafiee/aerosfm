@@ -117,6 +117,13 @@ def run_baseline(method, out, image_dir, names, gt, gps, truth_enu):
     return score(rec, gt, truth_enu, seconds, align_to=gps)
 
 
+# No GPS, automatic mapper, with one change each (tried against the ATE gap on AMvalley01)
+NOGPS_VARIANTS = {
+    "ziggurat_sfm_nogps_retri": {"retriangulate": True},
+    "ziggurat_sfm_nogps_rounds4": {"refine_rounds": 4},
+    "ziggurat_sfm_nogps_fixedcentre": {"self_calibrate": False},
+}
+
 ABLATIONS = {
     "ziggurat_sfm": {},
     "learned_features": {"detectors": ("sift", "aliked")},
@@ -158,14 +165,14 @@ def main():
     results = json.loads(results_path.read_text()) if results_path.exists() else {}
     for method in args.methods:
         k = re.fullmatch(r"ziggurat_sfm_nogps_k(\d+)", method)
-        if k or method in ("ziggurat_sfm_nogps", "ziggurat_sfm_nogps_incremental", "ziggurat_sfm_nogps_exhaustive"):
+        if method in NOGPS_VARIANTS or k or method in ("ziggurat_sfm_nogps", "ziggurat_sfm_nogps_incremental", "ziggurat_sfm_nogps_exhaustive"):
             # The default mode of the command line tool: no GPS, automatic mapper (global).
             # Scale and georeference are unknown, so only the scale free and aligned numbers
             # (AUC, rotation, ATE after a best fit) mean anything; georef_median_m does not.
             start = time.time()
             rec, report = pipeline.reconstruct(
                 image_dir, names, args.out / method, priors={},
-                cfg=pipeline.Config(mapper="incremental" if method.endswith("incremental") else "auto",
+                cfg=pipeline.Config(**NOGPS_VARIANTS.get(method, {}), mapper="incremental" if method.endswith("incremental") else "auto",
                                     exhaustive_below=1000 if method.endswith("exhaustive") else 25,
                                     **({"retrieval_neighbors": int(k.group(1))} if k else {})),
                 cache=args.out / "cache")

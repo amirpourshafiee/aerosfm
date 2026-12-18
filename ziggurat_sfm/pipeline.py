@@ -177,6 +177,15 @@ def _check_focal(rec, report, refine_focal, free_centre, cfg, gps_sigma, log):
         log("[warning] " + report["warnings"][-1])
 
 
+def _first_attempt(cfg, mapper):
+    """The configuration for the first mapper the automatic choice tries. The global mapper also
+    rebuilds its points from the final poses (retriangulation): without it, AMvalley01 ended with
+    0.44 m ATE, and with it 0.18 m, the same as the incremental mapper, while the other two
+    scenes moved by under 0.4 AUC@5 points and 0.03 m."""
+    return dataclasses.replace(cfg, mapper=mapper,
+                               retriangulate=cfg.retriangulate or mapper == "global")
+
+
 def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, log=print):
     """Returns (pycolmap.Reconstruction, report dict). names are in capture
     order; priors maps name to an ENU position in meters."""
@@ -189,7 +198,7 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
         first = "global" if not priors and cfg.camera_params is None else "incremental"
         try:
             return reconstruct(image_dir, names, work_dir, priors,
-                               dataclasses.replace(cfg, mapper=first), cache, log)
+                               _first_attempt(cfg, first), cache, log)
         except RuntimeError as err:
             if first != "global":
                 raise
