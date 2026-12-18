@@ -24,6 +24,7 @@ class Config:
     ba_global_ratio: float = 1.5         # incremental mapper: full adjustment each time the model grows this much (COLMAP: 1.1)
     sequential_window: int = 4
     spatial_neighbors: int = 8
+    retrieval_neighbors: int = 32        # pairs per image without GPS; 10 gave AUC@5 85.4, 32 gave 93.3 on AMtown01
     mapper: str = "incremental"          # or "global", or "auto" (global without GPS, else incremental)
     self_calibrate: bool = True          # also solve for the optical centre
     min_heading_spread: float = 0.3      # below this it is not observable
@@ -73,7 +74,7 @@ def choose_pairs(names, priors, cfg, image_dir=None):
         chosen |= pairing.spatial_pairs(pos, cfg.spatial_neighbors, cfg.sequential_window)
     else:
         desc = [features.thumbnail_descriptors(pathlib.Path(image_dir) / m) for m in names]
-        chosen |= pairing.retrieval_pairs(pairing.vlad_descriptors(desc), cfg.spatial_neighbors + 2)
+        chosen |= pairing.retrieval_pairs(pairing.vlad_descriptors(desc), cfg.retrieval_neighbors)
     return chosen
 
 

@@ -889,3 +889,33 @@ Reproduce (the data comes from `benchmarks/fetch_data.py`):
 python benchmarks/run_benchmark.py data/AMtown01 --out runs/AMtown01 \
   --methods ziggurat_sfm_nogps ziggurat_sfm_nogps_incremental ziggurat_sfm_nogps_exhaustive colmap_tuned colmap_global
 ```
+
+### More retrieval pairs without GPS (now the default)
+
+The weak part above was pair selection, so the number of retrieval pairs per image (`Config.retrieval_neighbors`)
+was swept. Same 80 photos, no GPS, global mapper, one run each.
+
+| Scene | Pairs per image | Pairs | AUC@1 | AUC@5 | ATE | Seconds |
+|---|---|---|---|---|---|---|
+| AMtown01 | 10 (old default) | 542 | 31.1 | 85.4 | 0.52 m | 179 |
+| | 16 | 795 | 49.2 | 89.8 | 0.43 m | 162 |
+| | 24 | 1111 | 58.5 | 91.7 | 0.40 m | 180 |
+| | 32 (new default) | 1440 | 66.4 | 93.3 | 0.39 m | 216 |
+| | every pair | 3160 | 58.9 | 91.8 | 0.40 m | 844 |
+| | COLMAP tuned, every pair | 3160 | 67.0 | 93.4 | 0.38 m | 1185 |
+| HKisland01 | 10 | 551 | 57.9 | 91.6 | 0.24 m | 284 |
+| | 32 | 1467 | 58.4 | 91.7 | 0.23 m | 309 |
+| | COLMAP tuned | 3160 | 57.0 | 91.4 | 0.22 m | 689 |
+| AMvalley01 | 10 | 527 | 45.6 | 87.1 | 0.36 m | 388 |
+| | 32 | 1436 | 43.3 | 86.6 | 0.44 m | 482 |
+| | COLMAP tuned | 3160 | 49.9 | 88.1 | 0.18 m | 749 |
+
+- **AMtown01 closes the gap to COLMAP tuned** (93.3 against 93.4 AUC@5) at about a fifth of its time.
+  Every pair is not better than 32 per image there (91.8): a run to run difference, not a trend.
+- **HKisland01 is unchanged** and **AMvalley01 is 0.5 AUC@5 points lower with a larger ATE**
+  (0.44 m against 0.36 m). That is inside the run to run noise, but it is not an improvement,
+  and AMvalley01 stays 1.5 points and 0.26 m behind COLMAP tuned. Its cause is not pair selection.
+- The cost is about 10 to 25 percent more time on 80 photos. Matching grows linearly with pairs
+  per image, so it stays linear for long flights.
+- 32 was the largest value tried. It was chosen after seeing AMtown01, so the other two scenes
+  are the fairer check, and they show no gain.

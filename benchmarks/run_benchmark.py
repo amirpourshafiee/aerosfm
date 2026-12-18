@@ -8,6 +8,7 @@ with it and that would be circular.
 import argparse
 import json
 import pathlib
+import re
 import shutil
 import sys
 import time
@@ -156,7 +157,8 @@ def main():
     results_path = args.out / "results.json"
     results = json.loads(results_path.read_text()) if results_path.exists() else {}
     for method in args.methods:
-        if method in ("ziggurat_sfm_nogps", "ziggurat_sfm_nogps_incremental", "ziggurat_sfm_nogps_exhaustive"):
+        k = re.fullmatch(r"ziggurat_sfm_nogps_k(\d+)", method)
+        if k or method in ("ziggurat_sfm_nogps", "ziggurat_sfm_nogps_incremental", "ziggurat_sfm_nogps_exhaustive"):
             # The default mode of the command line tool: no GPS, automatic mapper (global).
             # Scale and georeference are unknown, so only the scale free and aligned numbers
             # (AUC, rotation, ATE after a best fit) mean anything; georef_median_m does not.
@@ -164,7 +166,8 @@ def main():
             rec, report = pipeline.reconstruct(
                 image_dir, names, args.out / method, priors={},
                 cfg=pipeline.Config(mapper="incremental" if method.endswith("incremental") else "auto",
-                                    exhaustive_below=1000 if method.endswith("exhaustive") else 25),
+                                    exhaustive_below=1000 if method.endswith("exhaustive") else 25,
+                                    **({"retrieval_neighbors": int(k.group(1))} if k else {})),
                 cache=args.out / "cache")
             row = score(rec, gt, truth_enu, time.time() - start)
             row.update(mapper=report["mapper"], pairs=report["pairs"], timings=report["timings"],
