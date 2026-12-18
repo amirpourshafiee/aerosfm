@@ -96,6 +96,15 @@ class _Blob:
         return b"".join(self.parts)
 
 
+def clean_errors(values, cap=1000.0):
+    """Reprojection errors as float32 that are always finite. A point COLMAP never refined can
+    carry an infinite or astronomically large error, which made the metadata invalid JSON (the
+    page then never loaded) and the mean meaningless."""
+    e = np.asarray(values, np.float64)
+    e = np.where(np.isfinite(e), e, cap)
+    return np.clip(e, 0.0, cap).astype(np.float32)
+
+
 def build_scene(sparse_dir, images_dir=None, dense_ply=None, max_dense=1_200_000,
                 thumb_size=480, thumb_quality=72, max_unmatched=2500, title=None,
                 units="m", seed=0, surface=True, surface_cells=400_000, shapes=True,
@@ -113,7 +122,7 @@ def build_scene(sparse_dir, images_dir=None, dense_ply=None, max_dense=1_200_000
     ids = np.array(sorted(rec.points3D.keys()), np.uint64)
     pts = np.array([rec.points3D[int(i)].xyz for i in ids], np.float64)
     cols = np.array([rec.points3D[int(i)].color for i in ids], np.uint8)
-    err = np.array([rec.points3D[int(i)].error for i in ids], np.float32)
+    err = clean_errors([rec.points3D[int(i)].error for i in ids])
     track = np.minimum(np.array([rec.points3D[int(i)].track.length() for i in ids]), 65535)
     row = {int(i): k for k, i in enumerate(ids)}
 

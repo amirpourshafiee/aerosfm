@@ -25,6 +25,19 @@ import cv2
 import numpy as np
 
 
+def _corner_ray(cam, corner):
+    """Viewing ray (camera frame) through an image corner. A strongly distorted model can fail to
+    invert at the corners (COLMAP returns None), then the distortion is ignored there: the ray only
+    bounds the footprint, the per-pixel projection decides which pixels are used."""
+    ray = cam.cam_from_img(corner)
+    ray = None if ray is None else np.asarray(ray, np.float64).ravel()
+    if ray is None or ray.size not in (2, 3) or not np.all(np.isfinite(ray)):
+        p = np.asarray(cam.params, np.float64)
+        f, cx, cy = (p[0], p[1], p[2]) if len(p) in (3, 4, 5) and cam.model.name != "PINHOLE" else (p[0], p[2], p[3])
+        ray = np.array([(corner[0] - cx) / f, (corner[1] - cy) / f])
+    return np.append(ray, 1.0) if ray.size == 2 else ray
+
+
 def _footprint(rays, C, zmed, centre, xmin, ymax, px, W, H):
     """Raster window (c0, c1, r0, r1) a photo can colour. When every corner ray meets the ground
     plane it is their bounding box. An oblique photo has sky in it, some rays never meet the
@@ -221,10 +234,7 @@ def build_orthophoto(rec, field, centre, images_dir, max_side=3072, power=6.0, l
         # restrict to the footprint: rays through the image corners meet the median height plane
         zmed = float(np.median(Z[inside])) + centre[2]
         corners = np.array([[0, 0], [cam.width, 0], [cam.width, cam.height], [0, cam.height]], np.float64)
-        rays = []
-        for c in corners:
-            ray = np.append(np.asarray(cam.cam_from_img(c)), 1.0) if np.size(cam.cam_from_img(c)) == 2 else np.asarray(cam.cam_from_img(c))
-            rays.append(R.T @ ray)
+        rays = [R.T @ _corner_ray(cam, c) for c in corners]
         box = _footprint(rays, C, zmed, centre, xmin, ymax, px, W, H)
         if box is None:
             continue                                            # camera looks up

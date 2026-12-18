@@ -351,3 +351,28 @@ def test_side_on_models_open_on_the_dense_cloud(tmp_path):
     (tmp_path / "sfm" / "report.json").write_text(json.dumps({"view_mode": "upright"}))
     assert view_mode(sparse) == "upright"
     assert "l-surface" in OPEN_ON_DENSE and "l-dense" in OPEN_ON_DENSE
+
+
+def test_corner_ray_survives_a_camera_model_that_cannot_invert_at_the_corner():
+    from ziggurat_sfm.viewer.orthophoto import _corner_ray
+
+    class Cam:
+        class model:
+            name = "RADIAL"
+        params = [2000.0, 1000.0, 1500.0, 0.1, -0.15]
+
+        def cam_from_img(self, c):
+            return None                                           # what COLMAP returns at the corners
+
+    ray = _corner_ray(Cam(), [0.0, 0.0])
+    assert ray.shape == (3,) and ray[2] == 1.0 and ray[0] < 0 and ray[1] < 0
+
+
+def test_infinite_point_errors_do_not_break_the_page_metadata():
+    import json
+
+    from ziggurat_sfm.viewer.export import clean_errors
+
+    e = clean_errors([0.5, np.inf, 1e39, np.nan, -1.0])
+    assert np.isfinite(e).all() and e.max() <= 1000.0 and e.min() >= 0.0
+    json.dumps({"mean_error": float(e.mean())}, allow_nan=False)      # valid JSON
