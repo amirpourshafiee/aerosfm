@@ -165,8 +165,16 @@ def main(argv=None):
                           mapper=args.mapper, subpixel=args.subpixel,
                           sift_first_octave=0 if args.fast_sift else -1,
                           ba_global_ratio=args.ba_ratio)
-    if args.hfov:
-        cfg.focal_px = focal_from_hfov(image_dir / names[0], args.hfov)
+    hfov = args.hfov
+    if not hfov and pathlib.Path(args.source).is_file():
+        from PIL import Image
+        from . import lens
+        with Image.open(image_dir / names[0]) as im:
+            hfov = lens.video_hfov(args.source, im.width, im.height)
+        if hfov:
+            print(f"[lens] the video says it is a {hfov:.0f} degree lens; pass --hfov to override")
+    if hfov:
+        cfg.focal_px = focal_from_hfov(image_dir / names[0], hfov)
     if args.camera:
         if args.mapper == "global":
             print("error: --camera needs the incremental mapper", file=sys.stderr)
