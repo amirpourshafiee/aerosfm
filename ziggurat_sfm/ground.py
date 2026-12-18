@@ -80,3 +80,19 @@ def snap_along_rays(points, origins, normal, origin, band):
     rest = move & ~use_ray
     out[rest] -= d[rest, None] * normal
     return out, int(move.sum())
+
+
+MIN_PLANE_FRACTION, MAX_PLANE_FRACTION = 0.2, 0.95
+
+
+def snap_verdict(fraction):
+    """(ok, reason): is snapping to this plane safe? The share of points within the tolerance of
+    the plane must be large enough for it to be the ground, and not so large that the scene has
+    no structure left at this tolerance. At 99.98 percent, snapping flattened the rooftops of a
+    city clip whose relief was lost to a wrong lens: it cannot tell ground from roofs there."""
+    if fraction < MIN_PLANE_FRACTION:
+        return False, f"only {100 * fraction:.0f}% of the points lie on one plane, so there is no dominant ground"
+    if fraction > MAX_PLANE_FRACTION:
+        return False, (f"{100 * fraction:.2f}% of the points lie on one plane, so the scene has no relief "
+                       "at this tolerance and snapping would flatten real structure (check the lens)")
+    return True, ""

@@ -52,3 +52,11 @@ def test_snapping_along_rays_removes_streaks_that_point_away_from_the_camera():
     err_flat = np.linalg.norm(flat - truth, axis=1).mean()
     assert np.ptp(along[:, 2]) < 1e-9
     assert err_ray < 0.5 * err_flat
+
+
+def test_snap_verdict_refuses_no_ground_and_a_scene_that_is_all_plane():
+    assert ground.snap_verdict(0.45)[0]
+    ok, why = ground.snap_verdict(0.1)
+    assert not ok and "no dominant ground" in why
+    ok, why = ground.snap_verdict(0.9998)
+    assert not ok and "no relief" in why

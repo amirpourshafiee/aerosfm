@@ -221,8 +221,9 @@ def main(argv=None):
             from . import ground
             tol = ground.default_tolerance(points)
             n, a0, frac = ground.fit_plane(points, tolerance=tol)
-            if n is None or frac < 0.2:
-                print("[ground] no dominant plane found, points left as they are")
+            ok, why = ground.snap_verdict(frac) if n is not None else (False, "no plane found")
+            if not ok:
+                print(f"[ground] points left as they are: {why}")
             else:
                 points, moved = ground.snap_along_rays(points, np.concatenate(origins), n, a0, tol)
                 print(f"[ground] {moved} of {len(points)} points snapped to the dominant plane")
