@@ -65,6 +65,13 @@ def _bilinear(grid, gx, gy):
             + grid[y0 + 1, x0] * (1 - fx) * fy + grid[y0 + 1, x0 + 1] * fx * fy)
 
 
+def _reach_radius(hole_reach, cell, max_cells=64):
+    """Closing radius in cells. `hole_reach` is in model units, but a model without GPS has an
+    arbitrary scale (video input), where 15 units can be thousands of cells and the structuring
+    element then needs gigabytes. The radius is capped (64 cells is 16 m at a 0.25 m cell)."""
+    return int(min(max(int(np.ceil(hole_reach / cell)), 1), max_cells))
+
+
 def _visible(depth, u, v, o_depth, o_u, o_v, shape, zscale=0.25, tol=(0.6, 0.01)):
     """True where a query point is not hidden behind the nearest occluder seen from the same camera.
     `depth, u, v` are the query points' camera z and pixel position, `o_*` the same for the points
@@ -137,7 +144,7 @@ def build_orthophoto(rec, field, centre, images_dir, max_side=3072, power=6.0, l
 
         dist, (iy, ix) = ndimage.distance_transform_edt(~valid, return_indices=True)
         # only holes the survey encloses: a morphological closing leaves the outer border alone
-        rad = max(int(np.ceil(hole_reach / cell)), 1)
+        rad = _reach_radius(hole_reach, cell)
         yy, xx = np.mgrid[-rad:rad + 1, -rad:rad + 1]
         disk = yy * yy + xx * xx <= rad * rad
         padded = np.pad(valid, rad)

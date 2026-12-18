@@ -316,3 +316,12 @@ def test_orthophoto_fills_enclosed_holes_from_the_photos(reconstruction, scene):
     hole = img[r0 - hw:r0 + hw, c0 - hw:c0 + hw]
     assert hole.size and hole.mean() > 20, "the hole must not be left black"
     assert geo["covered"] > plain[1]["covered"], "the hole counts as covered once it is filled"
+
+
+def test_hole_reach_radius_is_capped_for_unscaled_models():
+    from ziggurat_sfm.viewer.orthophoto import _reach_radius
+
+    assert _reach_radius(15.0, 0.25) == 60                        # metric: unchanged
+    assert _reach_radius(15.0, 0.02) == 64                        # arbitrary scale: capped, not 750
+    assert _reach_radius(15.0, 1e-4) == 64
+    assert _reach_radius(0.1, 1.0) == 1
