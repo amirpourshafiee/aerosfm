@@ -66,6 +66,38 @@ def georeference(rec, priors):
     return True
 
 
+def orient_up(rec):
+    """Without GPS the model keeps the frame of the first camera, so z points where that camera
+    looks: for a survey looking straight down the ground is at +z and the model is upside down,
+    and everything that assumes z up (the surface, the orthophoto, the viewer) breaks. Rotate the
+    model, by the smallest rotation, so the cameras' mean viewing direction points down (-z).
+    Returns the angle turned in degrees (0 when it was already the right way up)."""
+    dirs = []
+    for im in rec.images.values():
+        if im.has_pose:
+            dirs.append(np.asarray(im.cam_from_world().rotation.matrix()).T @ np.array([0.0, 0.0, 1.0]))
+    if not dirs:
+        return 0.0
+    d = np.mean(dirs, axis=0)
+    n = np.linalg.norm(d)
+    if n < 1e-9:
+        return 0.0
+    d /= n
+    target = np.array([0.0, 0.0, -1.0])
+    c = float(np.clip(d @ target, -1.0, 1.0))
+    angle = float(np.degrees(np.arccos(c)))
+    if angle < 1.0:
+        return 0.0
+    axis = np.cross(d, target)
+    if np.linalg.norm(axis) < 1e-9:                       # exactly upside down: turn about x
+        axis = np.array([1.0, 0.0, 0.0])
+    axis /= np.linalg.norm(axis)
+    K = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
+    R = np.eye(3) + np.sin(np.radians(angle)) * K + (1 - c) * (K @ K)
+    rec.transform(pycolmap.Sim3d(1.0, pycolmap.Rotation3d(R), np.zeros(3)))
+    return angle
+
+
 def write_pose_priors(db_path, priors, sigma):
     """sigma: (horizontal, vertical) GPS standard deviation in meters."""
     cov = np.diag([sigma[0] ** 2, sigma[0] ** 2, sigma[1] ** 2])

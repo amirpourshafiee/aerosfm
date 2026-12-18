@@ -212,6 +212,7 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
     start = time.time()
     georeferenced = bool(priors) and mapping.georeference(rec, priors)
     report["georeferenced"] = georeferenced
+    report["turned_up_deg"] = 0.0 if georeferenced else mapping.orient_up(rec)
     anchor = priors if georeferenced and cfg.gps_bundle_adjustment else None
     if cfg.refine_rounds:
         rec, report["refinement"], free_centre = _refine(
