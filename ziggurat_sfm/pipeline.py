@@ -77,6 +77,27 @@ def choose_pairs(names, priors, cfg, image_dir=None):
     return chosen
 
 
+MIN_HFOV, MAX_HFOV, ASSUMED_HFOV = 25.0, 120.0, 75.0     # degrees of horizontal field of view
+
+
+def _hfov(rec):
+    """Horizontal field of view in degrees of the first camera of a reconstruction."""
+    cam = next(iter(rec.cameras.values()))
+    return float(np.degrees(2 * np.arctan(cam.width / 2 / cam.params[0])))
+
+
+def _focal_to_hold(given, solved, width):
+    """Focal length (pixels) to pin and map again, or None when the solved one can stay. With a
+    given focal length, the solved one has drifted when it is more than 30 percent off. Without
+    one, it has when the lens is wider or narrower than any drone's (MIN_HFOV to MAX_HFOV)."""
+    if given:
+        return float(given) if abs(np.log(solved / given)) > 0.3 else None
+    hfov = np.degrees(2 * np.arctan(width / 2 / solved))
+    if MIN_HFOV <= hfov <= MAX_HFOV:
+        return None
+    return float(width / 2 / np.tan(np.radians(ASSUMED_HFOV) / 2))
+
+
 def _map(db, image_dir, work, cfg, log, refine_focal=True):
     """Initial model. Returns (rec, whether the optical centre is being solved).
 
@@ -222,6 +243,29 @@ def reconstruct(image_dir, names, work_dir, priors=None, cfg=None, cache=None, l
                 "the same way; heights may be scaled wrongly. Pass the focal length "
                 "(--hfov) or tilt the camera in part of the flight.")
             log("[warning] " + report["warnings"][-1])
+    hfov = _hfov(rec)
+    cam0 = next(iter(rec.cameras.values()))
+    given = cfg.focal_px
+    if refine_focal and (hold := _focal_to_hold(given, cam0.params[0], cam0.width)):
+        # A video has no lens metadata and the focal length of a nearly constant view cannot be
+        # observed, so the solver can wander to a lens no drone has (170 degrees on a nadir clip,
+        # which flattened a city block to a tenth of a percent of its width). Hold the given
+        # focal length, or a typical drone lens, instead.
+        held = hold
+        cfg = dataclasses.replace(cfg, focal_px=held)
+        mapping.set_focal_length(db, held)
+        refine_focal = False
+        rec, free_centre = _map(db, image_dir, work, cfg, log, refine_focal)
+        if rec is None:
+            raise RuntimeError("reconstruction failed: no model could be built")
+        report["warnings"].append(
+            f"the solved lens was {hfov:.0f} degrees wide, "
+            + ("far from the one given" if given else "which no drone has")
+            + f"; held {_hfov(rec):.0f} degrees instead"
+            + ("" if given else " (assumed)") + ", so heights and distances are only as good as "
+            "that lens. Pass the real field of view with --hfov.")
+        report["held_hfov_deg"] = _hfov(rec)
+        log("[warning] " + report["warnings"][-1])
     report["mapper"] = cfg.mapper
     report["timings"]["mapping"] = time.time() - start
 

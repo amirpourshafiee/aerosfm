@@ -122,3 +122,25 @@ def test_auto_mapper_is_incremental_with_gps_or_a_fixed_camera(monkeypatch):
 
 def test_auto_mapper_falls_back_to_incremental_when_global_fails(monkeypatch):
     assert _auto_calls(monkeypatch, {}, fail_global=True) == ["global", "incremental"]
+
+
+def test_hfov_of_a_reconstruction_and_the_plausible_range():
+    class Cam:
+        width, params = 2000, [1000.0, 1000, 500, 0, 0]
+
+    class Rec:
+        cameras = {1: Cam()}
+
+    assert abs(pipeline._hfov(Rec()) - 90.0) < 1e-9
+    Cam.params = [111.0, 1000, 500, 0, 0]                  # the 170 degree lens a nadir clip produced
+    assert not pipeline.MIN_HFOV <= pipeline._hfov(Rec()) <= pipeline.MAX_HFOV
+    assert pipeline.MIN_HFOV <= pipeline.ASSUMED_HFOV <= pipeline.MAX_HFOV
+
+
+def test_focal_to_hold_pins_a_drifted_or_implausible_focal_only():
+    width = 2000
+    f75 = width / 2 / np.tan(np.radians(75 / 2))
+    assert pipeline._focal_to_hold(None, 111.0, width) == pytest.approx(f75)     # 170 degree lens
+    assert pipeline._focal_to_hold(None, 1300.0, width) is None                  # a normal lens
+    assert pipeline._focal_to_hold(1500.0, 1600.0, width) is None                # near the given one
+    assert pipeline._focal_to_hold(1500.0, 111.0, width) == 1500.0               # far from it
