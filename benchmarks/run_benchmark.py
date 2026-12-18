@@ -156,7 +156,20 @@ def main():
     results_path = args.out / "results.json"
     results = json.loads(results_path.read_text()) if results_path.exists() else {}
     for method in args.methods:
-        if method in ABLATIONS:
+        if method in ("ziggurat_sfm_nogps", "ziggurat_sfm_nogps_incremental", "ziggurat_sfm_nogps_exhaustive"):
+            # The default mode of the command line tool: no GPS, automatic mapper (global).
+            # Scale and georeference are unknown, so only the scale free and aligned numbers
+            # (AUC, rotation, ATE after a best fit) mean anything; georef_median_m does not.
+            start = time.time()
+            rec, report = pipeline.reconstruct(
+                image_dir, names, args.out / method, priors={},
+                cfg=pipeline.Config(mapper="incremental" if method.endswith("incremental") else "auto",
+                                    exhaustive_below=1000 if method.endswith("exhaustive") else 25),
+                cache=args.out / "cache")
+            row = score(rec, gt, truth_enu, time.time() - start)
+            row.update(mapper=report["mapper"], pairs=report["pairs"], timings=report["timings"],
+                       warnings=report["warnings"])
+        elif method in ABLATIONS:
             cfg = pipeline.Config(**ABLATIONS[method])
             start = time.time()
             rec, report = pipeline.reconstruct(

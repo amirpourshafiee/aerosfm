@@ -838,3 +838,54 @@ It is not part of the pipeline. After the dense step:
 ```bash
 python benchmarks/shadow_scale.py data/AMtown01 runs/AMtown01/ziggurat_sfm/sparse runs/dense
 ```
+
+## Without GPS (the command line default)
+
+Everything above gave the pipeline a degraded GPS log. The command line tool has no GPS unless
+you pass a log, and in that case it uses the global mapper (the incremental one drifted on a
+long forward video). This table runs the same 80 photos with no GPS at all. Scale and position
+are unknown, so only the scale free numbers (AUC, rotation) and ATE after a best fit mean
+anything. Single runs, same machine, 2 CPU cores.
+
+| Scene | Method | Pairs | AUC@1 | AUC@5 | Rotation | ATE | Seconds |
+|---|---|---|---|---|---|---|---|
+| AMtown01 | Ziggurat SFM, no GPS (global) | 542 | 31.1 | 85.4 | 0.71° | 0.52 m | 179 |
+| | Ziggurat SFM, no GPS, incremental | 542 | 9.2 | 69.7 | 1.48° | 0.93 m | 125 |
+| | Ziggurat SFM, no GPS, every pair | 3160 | 58.9 | 91.8 | 0.40° | 0.40 m | 844 |
+| | COLMAP tuned, no GPS | 3160 | 67.0 | 93.4 | 0.30° | 0.38 m | 1185 |
+| | COLMAP global, stock | 3160 | 0.9 | 29.5 | 3.77° | 2.76 m | 1176 |
+| HKisland01 | Ziggurat SFM, no GPS (global) | 551 | 57.9 | 91.6 | 0.38° | 0.24 m | 284 |
+| | COLMAP tuned, no GPS | 3160 | 57.0 | 91.4 | 0.40° | 0.22 m | 689 |
+| | COLMAP global, stock | 3160 | 5.4 | 63.5 | 1.55° | 1.42 m | 615 |
+| AMvalley01 | Ziggurat SFM, no GPS (global) | 527 | 45.6 | 87.1 | 0.46° | 0.36 m | 388 |
+| | COLMAP tuned, no GPS | 3160 | 49.9 | 88.1 | 0.43° | 0.18 m | 749 |
+| | COLMAP global, stock | 3160 | 3.3 | 52.2 | 1.14° | 4.57 m | 661 |
+
+What this shows, and what it does not:
+
+- **The GPS barely mattered for poses.** COLMAP tuned with and without the GPS log gives the
+  same AUC and ATE to within 0.5 on all three scenes. The "tuned" rows in the first table were
+  never helped by GPS, so the gain over stock COLMAP comes from the camera model alone.
+- **The global default is a mixed result, not a clean win.** On AMtown01 the incremental mapper
+  loses 15.7 AUC@5 points without GPS (69.7 against 85.4). On HKisland01 they tie (91.2 against
+  91.6). On AMvalley01 the incremental mapper is slightly better (88.2 against 87.1 AUC@5, and
+  0.18 m against 0.36 m ATE). One run each. The global default is justified by the one large
+  gap and by the drift seen on a long forward video, not by every scene.
+- **Without GPS the pair selection is the weak part.** The default picks 542 pairs from image
+  retrieval, where GPS would pick them by position. Matching every pair on AMtown01 lifts AUC@5
+  from 85.4 to 91.8, still 1.6 points under COLMAP tuned, and costs 4.7 times the time (844 s).
+  For 80 photos that is affordable: raise `exhaustive_below` in `Config`. Not yet tested on the
+  other two scenes.
+- **It is far faster than tuned COLMAP at the default setting** (179 s against 1185 s on
+  AMtown01) but 7.9 AUC@5 points worse there. It ties on HKisland01 and is 1.0 point behind on
+  AMvalley01, with a larger ATE (0.36 m against 0.18 m). Do not read the speed as a free win.
+- Same drone, same three scenes, one run each: differences under about 1 point are ties, and
+  the reference poses come from DJI Terra, not an independent measurement. Nothing here covers
+  video, oblique views or the held lens fix; those have no ground truth in this dataset.
+
+Reproduce (the data comes from `benchmarks/fetch_data.py`):
+
+```bash
+python benchmarks/run_benchmark.py data/AMtown01 --out runs/AMtown01 \
+  --methods ziggurat_sfm_nogps ziggurat_sfm_nogps_incremental ziggurat_sfm_nogps_exhaustive colmap_tuned colmap_global
+```
