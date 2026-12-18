@@ -36,3 +36,19 @@ def test_snapping_leaves_far_points_alone():
     n, a, _ = ground.fit_plane(P, tolerance=0.3)
     snapped, _ = ground.snap_to_plane(P, n, a, 0.3)
     assert np.allclose(snapped[-2:], P[-2:])
+
+
+def test_snapping_along_rays_removes_streaks_that_point_away_from_the_camera():
+    rng = np.random.default_rng(3)
+    cam = np.array([0.0, -20.0, 10.0])
+    truth = np.c_[rng.uniform(-10, 10, 4000), rng.uniform(0, 30, 4000), np.zeros(4000)]
+    ray = truth - cam
+    ray /= np.linalg.norm(ray, axis=1, keepdims=True)
+    noisy = truth + ray * rng.normal(0, 0.3, (4000, 1))             # depth error only, along the ray
+    n, a = np.array([0.0, 0.0, 1.0]), np.zeros(3)
+    along, _ = ground.snap_along_rays(noisy, np.tile(cam, (4000, 1)), n, a, 1.5)
+    flat, _ = ground.snap_to_plane(noisy, n, a, 1.5)
+    err_ray = np.linalg.norm(along - truth, axis=1).mean()
+    err_flat = np.linalg.norm(flat - truth, axis=1).mean()
+    assert np.ptp(along[:, 2]) < 1e-9
+    assert err_ray < 0.5 * err_flat

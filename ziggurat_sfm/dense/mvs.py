@@ -272,10 +272,12 @@ def _backproject(view, u, v, z):
     return (cam - view["t"]) @ view["R"]
 
 
-def fuse(views, maps, min_consistent=2, max_reproj=1.5, max_rel_depth=0.01, exclude=None):
+def fuse(views, maps, min_consistent=2, max_reproj=1.5, max_rel_depth=0.01, exclude=None, origins=None):
     """Keep a pixel only if at least min_consistent other depth maps agree with
     it. exclude maps an image id to a boolean mask of pixels that must not become points
-    (moving objects). Returns (points (N, 3), colors (N, 3) RGB, per image accepted masks)."""
+    (moving objects). origins, an empty list, receives one (N, 3) array of camera centres per
+    chunk of points, in the same order, so a point can later be moved along its own viewing ray.
+    Returns (points (N, 3), colors (N, 3) RGB, per image accepted masks)."""
     used = {i: np.zeros(m["depth"].shape, bool) for i, m in maps.items()}
     accepted, points, colors = {}, [], []
     for i, m in maps.items():
@@ -320,6 +322,8 @@ def fuse(views, maps, min_consistent=2, max_reproj=1.5, max_rel_depth=0.01, excl
         accepted[i] = mask
         emit = keep & ~used[i][v0, u0]
         points.append(total[emit] / (count[emit, None] + 1))
+        if origins is not None:
+            origins.append(np.tile(-view["R"].T @ view["t"], (int(emit.sum()), 1)))
         colors.append(view["bgr"][v0[emit], u0[emit], ::-1])
         for j, k, u, v in matched:
             sel = keep[k]

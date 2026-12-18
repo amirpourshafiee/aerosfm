@@ -210,7 +210,8 @@ def main(argv=None):
         if args.mask_moving:
             from . import dynamic
             exclude = dynamic.moving_masks(views, log=print)
-        points, colors, _ = mvs.fuse(views, maps, exclude=exclude)
+        origins = [] if args.snap_ground else None
+        points, colors, _ = mvs.fuse(views, maps, exclude=exclude, origins=origins)
         if not len(points):
             print("error: dense stereo produced no consistent points", file=sys.stderr)
             return 1
@@ -221,7 +222,7 @@ def main(argv=None):
             if n is None or frac < 0.2:
                 print("[ground] no dominant plane found, points left as they are")
             else:
-                points, moved = ground.snap_to_plane(points, n, a0, tol)
+                points, moved = ground.snap_along_rays(points, np.concatenate(origins), n, a0, tol)
                 print(f"[ground] {moved} of {len(points)} points snapped to the dominant plane")
         meta = products.write_products(args.out / "map", points, colors, origin=origin)
         print(f"[products] {meta['points']} points, {meta['cell_m']:.2f} m cells")

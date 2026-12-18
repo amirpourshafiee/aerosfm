@@ -54,3 +54,29 @@ def snap_to_plane(points, normal, origin, band):
     out = pts.copy()
     out[move] -= d[move, None] * normal
     return out, int(move.sum())
+
+
+def snap_along_rays(points, origins, normal, origin, band):
+    """Like snap_to_plane, but a point moves along its own viewing ray (from the camera centre that
+    produced it) to where the ray meets the plane. Depth is the noisy quantity in stereo and the
+    ray direction is accurate, so this removes the streaks that point away from the camera, which
+    a projection along the plane's normal leaves in place. Points whose ray is nearly parallel to
+    the plane, or that would move by more than 3 times the band, fall back to the projection.
+    Returns (new points, number moved)."""
+    pts = np.asarray(points, np.float64)
+    C = np.asarray(origins, np.float64)
+    d = (pts - origin) @ normal
+    move = np.abs(d) < band
+    ray = pts - C
+    denom = ray @ normal
+    num = (origin - C) @ normal
+    ok = move & (np.abs(denom) > 0.05 * np.linalg.norm(ray, axis=1))
+    t = np.where(ok, num / np.where(ok, denom, 1.0), 1.0)
+    ray_pts = C + t[:, None] * ray
+    near = np.linalg.norm(ray_pts - pts, axis=1) <= 3.0 * band
+    use_ray = ok & (t > 0) & near
+    out = pts.copy()
+    out[use_ray] = ray_pts[use_ray]
+    rest = move & ~use_ray
+    out[rest] -= d[rest, None] * normal
+    return out, int(move.sum())
